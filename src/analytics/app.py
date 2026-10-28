@@ -1,7 +1,9 @@
 import os
+from typing import Annotated
+from analytics.evidence import Observation, export, record
 
 import psycopg
-from fastapi import FastAPI, HTTPException, Response
+from fastapi import FastAPI, Header, HTTPException, Response
 from psycopg import sql
 from psycopg.rows import dict_row
 from pydantic import BaseModel, ConfigDict, Field
@@ -73,11 +75,13 @@ def create_app(database_url: str | None = None) -> FastAPI:
 
     @app.get('/controls/{control}/data.csv')
     def export_evidence(control: str) -> Response:
-        get_control(control)
-        return Response(
-            'model,condition,variant,acceptable_holding_ms,unacceptable_holding_ms,'
-            'acceptable_to_unacceptable_transitions,unacceptable_to_acceptable_transitions\r\n',
-            media_type='text/csv')
+        return Response(export(url, control), media_type='text/csv')
+
+    @app.post('/controls/{control}/observations', status_code=204)
+    def observe(control: str, observation: Observation,
+                idempotency_key: Annotated[str, Header(min_length=1)]) -> Response:
+        record(url, control, idempotency_key, observation)
+        return Response(status_code=204)
 
     @app.post('/controls/{control}/{kind}', status_code=201)
     def create_child(control: str, kind: str, definition: Definition) -> Definition:

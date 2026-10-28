@@ -23,8 +23,22 @@ hyphens, or underscores. They are case-sensitive and scoped by control and
 entity type. Lists are sorted by identifier. Conditions belong to controls
 independently of models and can overlap.
 
-GET `/controls/{control}/data.csv` exports a header-only evidence CSV in this
-slice. No evidence ingestion or ranking is implemented yet.
+POST `/controls/{control}/observations` accepts `model`, `condition`, `variant`,
+and all four counters: `acceptable_holding_ms`, `unacceptable_holding_ms`,
+`acceptable_to_unacceptable_transitions`, `unacceptable_to_acceptable_transitions`.
+Counters must be JSON integers from 0 through 9223372036854775807, with at least
+one positive increment. Durations-only and transitions-only increments are valid.
+
+Supply a nonempty `Idempotency-Key` header. Keys belong to a control and are
+retained without expiry. Initial submissions and identical replays return 204;
+changed payloads under the same key and accumulated overflow return 409.
+Malformed input returns 422; unknown control-owned dimensions return 404.
+Failed requests leave both counters and successful-key records unchanged.
+
+GET `/controls/{control}/data.csv` exports a consistent snapshot of observed
+combinations across all variants, sorted by model, condition, and variant.
+An unobserved control exports only the seven-column header. No server-side
+ranking is implemented.
 
 ## Verification
 
@@ -38,3 +52,13 @@ export TEST_DATABASE_URL=postgresql://USER:PASSWORD@localhost/postgres
 uv run pytest
 uv run mypy src tests migrations
 ```
+
+To verify persistence across real API and PostgreSQL process restarts, point
+`PG_BIN` at a PostgreSQL installation containing `initdb` and `pg_ctl`:
+
+```sh
+PG_BIN=/usr/lib/postgresql/18/bin uv run python scripts/verify_restart.py
+```
+
+Run as a non-root user. This check creates and removes its own temporary cluster
+and never restarts the database configured in `DATABASE_URL`.
