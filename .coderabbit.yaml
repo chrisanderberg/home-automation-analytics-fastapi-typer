@@ -1,7 +1,36 @@
 # yaml-language-server: $schema=https://www.coderabbit.ai/integrations/schema.v2.json
 language: en-US
 reviews:
-  profile: chill
+  profile: assertive
   auto_review:
     base_branches:
       - main
+  path_instructions:
+    - path: "**/*"
+      instructions: |
+        Apply docs/agents/review.md. Report Standards and Spec findings separately.
+        Read the exact ticket and specification identified in the PR description.
+        Review only the selected ticket scope; later tickets are not missing work.
+        Cite the rule or acceptance criterion and explain the concrete failure.
+        State when required context is unavailable instead of guessing requirements.
+    - path: "src/**/*.py"
+      instructions: |
+        Apply the relevant service or reporting checks in docs/agents/review.md.
+    - path: "migrations/**"
+      instructions: |
+        Check database constraints and migration behavior using docs/agents/review.md.
+    - path: "tests/**"
+      instructions: |
+        Assess observable behavior and coverage using docs/agents/review.md.
+knowledge_base:
+  code_guidelines:
+    enabled: true
+    filePatterns:
+      - "AGENTS.md"
+      - "docs/agents/review.md"
+      - "docs/agents/domain.md"
+      - "docs/agents/issue-tracker.md"
+      - "GLOSSARY.md"
+      - "docs/adr/*.md"
+      - "**/CODING_STANDARDS.md"
+      - "**/CONTRIBUTING.md"
