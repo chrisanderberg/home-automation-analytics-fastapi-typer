@@ -1,3 +1,5 @@
+from analytics.definitions import DEFINITION_TABLES
+
 import psycopg
 from fastapi import HTTPException
 from psycopg import sql
@@ -13,7 +15,7 @@ class MetadataUpdate(BaseModel):
 
 def update_metadata(url: str, control: str, kind: str, identifier: str,
                     update: MetadataUpdate) -> dict[str, str | None]:
-    if kind not in ('controls', 'models', 'conditions', 'variants'):
+    if kind not in DEFINITION_TABLES:
         raise HTTPException(404, 'Unknown collection')
     where: sql.Composable = sql.SQL('id = %s')
     identity = [identifier]
@@ -35,7 +37,7 @@ def update_metadata(url: str, control: str, kind: str, identifier: str,
 
 
 def delete_definition(url: str, control: str, kind: str, identifier: str) -> None:
-    if kind not in ('controls', 'models', 'conditions', 'variants'):
+    if kind not in DEFINITION_TABLES:
         raise HTTPException(404, 'Unknown collection')
     try:
         with psycopg.connect(url) as connection:

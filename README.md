@@ -20,7 +20,7 @@ live under `/controls/{control}/{kind}` and `/controls/{control}/{kind}/{id}`.
 Creation accepts `id`, optional `name`, and optional `description`.
 Identifiers start with an ASCII letter or digit and contain letters, digits,
 hyphens, or underscores. They are case-sensitive and scoped by control and
-entity type. Lists are sorted by identifier. Conditions belong to controls
+entity type. Lists are sorted by identifier using byte order, independent of database locale. Conditions belong to controls
 independently of models and can overlap.
 
 PATCH an individual control or child definition to update `name` and

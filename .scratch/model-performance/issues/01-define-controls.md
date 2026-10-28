@@ -28,4 +28,6 @@ The earlier model-evaluation prototype was unavailable. Its reference-work
 requirement remains unchecked; the implemented behavior was verified against
 the current ticket and specification.
 
-CodeRabbit review is pending; local reviews are not a CodeRabbit result.
+CodeRabbit completed a review of tickets 01–03 from ca19e12 through de7865b.
+Both findings were addressed, followed by 38 passing PostgreSQL-backed tests
+and passing strict typechecking. See [review record](../reviews/01-03-coderabbit.md).

@@ -143,3 +143,17 @@ def test_sorted_export_all_variants_and_normalized_replay(database_url: str) -> 
                                headers={'Idempotency-Key': str(index)}).status_code == 204
         assert [(row['model'], row['condition'], row['variant']) for row in rows(client)] == [
             ('one', 'one', 'one'), ('one', 'one', 'two'), ('one', 'two', 'one'), ('two', 'two', 'two')]
+
+
+@pytest.mark.parametrize('database_url', ['icu'], indirect=True)
+def test_identifier_order_is_portable_across_database_locales(database_url: str) -> None:
+    with TestClient(create_app(database_url)) as client:
+        setup(client)
+        for index, identifier in enumerate(('a_', 'a-', 'a', 'B')):
+            assert client.post('/controls/room/models', json={'id': identifier}).status_code == 201
+            body = payload((1, 0, 0, 0))
+            body['model'] = identifier
+            assert client.post('/controls/room/observations', json=body,
+                               headers={'Idempotency-Key': str(index)}).status_code == 204
+        assert [row['model'] for row in rows(client)] == ['B', 'a', 'a-', 'a_']
+        assert [row['id'] for row in client.get('/controls/room/models').json()] == ['B', 'a', 'a-', 'a_', 'one']

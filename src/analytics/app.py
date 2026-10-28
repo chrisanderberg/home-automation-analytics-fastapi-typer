@@ -7,14 +7,7 @@ import psycopg
 from fastapi import FastAPI, Header, HTTPException, Response
 from psycopg import sql
 from psycopg.rows import dict_row
-from pydantic import BaseModel, ConfigDict, Field
-
-
-class Definition(BaseModel):
-    model_config = ConfigDict(extra='forbid')
-    id: str = Field(pattern=r'^[A-Za-z0-9][A-Za-z0-9_-]*$')
-    name: str | None = None
-    description: str | None = None
+from analytics.definitions import DEFINITION_TABLES, Definition
 
 
 def create_app(database_url: str | None = None) -> FastAPI:
@@ -24,7 +17,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
     def definitions(table: str, control: str | None = None,
                     identifier: str | None = None,
                     new: Definition | None = None) -> list[Definition]:
-        if table not in ('controls', 'models', 'conditions', 'variants') or (control is not None and table == 'controls'):
+        if table not in DEFINITION_TABLES or (control is not None and table == 'controls'):
             raise HTTPException(404, 'Unknown collection')
         with psycopg.connect(url, row_factory=dict_row) as connection:
             if control is not None:
@@ -51,7 +44,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
                 query = sql.SQL('SELECT id, name, description FROM {}').format(sql.Identifier(table))
                 if clauses:
                     query += sql.SQL(' WHERE ') + sql.SQL(' AND ').join(clauses)
-                query += sql.SQL(' ORDER BY id')
+                query += sql.SQL(' ORDER BY id COLLATE "C"')
             try:
                 rows = connection.execute(query, values).fetchall()
             except psycopg.errors.UniqueViolation as error:

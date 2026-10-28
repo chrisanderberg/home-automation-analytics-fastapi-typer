@@ -71,7 +71,7 @@ def export(url: str, control: str) -> str:
         rows = connection.execute('''SELECT model, condition, variant, acceptable_holding_ms,
             unacceptable_holding_ms, acceptable_to_unacceptable_transitions,
             unacceptable_to_acceptable_transitions FROM evidence WHERE control_id = %s
-            ORDER BY model, condition, variant''', (control,)).fetchall()
+            ORDER BY model COLLATE "C", condition COLLATE "C", variant COLLATE "C"''', (control,)).fetchall()
     output = io.StringIO(newline='')
     writer = csv.writer(output)
     writer.writerow(FIELDS)
