@@ -1,6 +1,7 @@
 import os
 from typing import Annotated
 from analytics.evidence import Observation, export, record
+from analytics.maintenance import MetadataUpdate, delete_definition, update_metadata
 
 import psycopg
 from fastapi import FastAPI, Header, HTTPException, Response
@@ -94,5 +95,27 @@ def create_app(database_url: str | None = None) -> FastAPI:
     @app.get('/controls/{control}/{kind}/{identifier}')
     def get_child(control: str, kind: str, identifier: str) -> Definition:
         return definitions(kind, control=control, identifier=identifier)[0]
+
+    @app.patch('/controls/{control}')
+    def patch_control(control: str, update: MetadataUpdate) -> Definition:
+        return Definition.model_validate(update_metadata(url, control, 'controls', control, update))
+
+    @app.patch('/controls/{control}/{kind}/{identifier}')
+    def patch_child(control: str, kind: str, identifier: str, update: MetadataUpdate) -> Definition:
+        if kind == 'controls':
+            raise HTTPException(404, 'Unknown collection')
+        return Definition.model_validate(update_metadata(url, control, kind, identifier, update))
+
+    @app.delete('/controls/{control}', status_code=204)
+    def delete_control(control: str) -> Response:
+        delete_definition(url, control, 'controls', control)
+        return Response(status_code=204)
+
+    @app.delete('/controls/{control}/{kind}/{identifier}', status_code=204)
+    def delete_child(control: str, kind: str, identifier: str) -> Response:
+        if kind == 'controls':
+            raise HTTPException(404, 'Unknown collection')
+        delete_definition(url, control, kind, identifier)
+        return Response(status_code=204)
 
     return app

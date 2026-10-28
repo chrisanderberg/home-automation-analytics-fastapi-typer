@@ -23,6 +23,18 @@ hyphens, or underscores. They are case-sensitive and scoped by control and
 entity type. Lists are sorted by identifier. Conditions belong to controls
 independently of models and can overlap.
 
+PATCH an individual control or child definition to update `name` and
+`description`. Omitted fields keep their values; explicit null clears a field.
+An empty object leaves metadata unchanged. Identity and ownership fields are
+rejected with 422. Successful updates return the current definition with 200;
+unknown definitions return 404.
+
+DELETE an individual definition returns 204 when unused, 404 when unknown,
+and 409 when evidence references it. Deleting an unused control also removes
+its unused children in the same transaction. Evidence and successful submission
+keys are never deleted. Submission and deletion races are serialized through
+the parent control, with foreign keys protecting accepted evidence.
+
 POST `/controls/{control}/observations` accepts `model`, `condition`, `variant`,
 and all four counters: `acceptable_holding_ms`, `unacceptable_holding_ms`,
 `acceptable_to_unacceptable_transitions`, `unacceptable_to_acceptable_transitions`.
