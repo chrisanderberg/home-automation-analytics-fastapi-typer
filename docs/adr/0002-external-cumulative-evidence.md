@@ -1,0 +1,3 @@
+# Receive externally classified cumulative evidence
+
+The control system determines acceptability and applicable overlapping conditions; analytics receives only binary durations and transition counts, including observations of inactive models when supplied. Evidence accumulates without time-window selection in the initial scope, and materially changed model behavior or measurement definitions receive new model or evaluation-variant identities to keep unlike evidence separate. This keeps raw states and classification rules outside analytics, at the cost of being unable to reclassify past observations or report on a selected historical window.

@@ -1,0 +1,17 @@
+# 01: Define controls and evaluation definitions
+
+**What to build:** Create, list, and inspect user-defined controls and their models, overlapping conditions, and evaluation variants through a FastAPI API backed by PostgreSQL. Each control can export an empty evidence CSV before any observations have arrived. Establish only the runnable project and migration/test setup this behavior needs.
+
+**Blocked by:** None (can start immediately).
+
+**Status:** ready-for-agent
+
+- [ ] Provide control collection and item operations, and equivalent child collection/item operations scoped to their control. Creation returns 201, reads return 200, unknown resources return 404, duplicate identifiers return 409, and malformed input returns 422.
+- [ ] Use stable nonempty human-readable identifiers, with optional names and descriptions. Control identifiers are unique; model, condition, and variant identifiers are unique within their own entity type and control. The same child identifier may be used under different controls.
+- [ ] Models, conditions, and variants each belong directly to a control; conditions are independent of models and may overlap. No hard-coded control is required.
+- [ ] Persist definitions through schema migrations against PostgreSQL. Configure the database connection externally and provide a repeatable command for applying migrations and running API tests against an isolated test database.
+- [ ] Enforce ownership with database constraints as well as request validation. Include a focused direct database constraint test, alongside HTTP tests, demonstrating that a child cannot reference an unknown control. Extend this coverage to aggregate ownership in ticket 02.
+- [ ] Expose GET /controls/{control}/data.csv. A known control without evidence returns 200 and a header-only CSV; an unknown control returns 404.
+- [ ] Fix the shared evidence header, in order, as model, condition, variant, acceptable_holding_ms, unacceptable_holding_ms, acceptable_to_unacceptable_transitions, unacceptable_to_acceptable_transitions. This is the same seven-field contract consumed independently by ticket 04.
+- [ ] Test creating two controls, registering and inspecting their children, duplicate rejection, and empty exports through the HTTP API with real PostgreSQL. Assert actual returned definitions and the exact CSV header, not just status codes.
+- [ ] Use prior model-evaluation configuration and migration work as reference; do not bring its server-side ranking or evidence-deleting behavior into this slice.
