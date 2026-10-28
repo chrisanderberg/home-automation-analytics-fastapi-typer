@@ -69,3 +69,11 @@ def test_definitions_survive_restart(database_url: str) -> None:
     with TestClient(create_app(database_url)) as client:
         assert client.get('/controls/room/models/adaptive').json() == {
             'id': 'adaptive', 'name': None, 'description': None}
+
+
+def test_unknown_collection(database_url: str) -> None:
+    with TestClient(create_app(database_url)) as client:
+        client.post('/controls', json={'id': 'room'})
+        assert client.get('/controls/room/unknown').status_code == 404
+        assert client.get('/controls/room/unknown/example').status_code == 404
+        assert client.post('/controls/room/unknown', json={'id': 'example'}).status_code == 404

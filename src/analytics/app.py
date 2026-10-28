@@ -1,5 +1,4 @@
 import os
-from typing import Literal
 
 import psycopg
 from fastapi import FastAPI, HTTPException, Response
@@ -15,9 +14,6 @@ class Definition(BaseModel):
     description: str | None = None
 
 
-ChildKind = Literal['models', 'conditions', 'variants']
-
-
 def create_app(database_url: str | None = None) -> FastAPI:
     url = database_url or os.environ['DATABASE_URL']
     app = FastAPI(title='Model performance analytics')
@@ -25,6 +21,8 @@ def create_app(database_url: str | None = None) -> FastAPI:
     def definitions(table: str, control: str | None = None,
                     identifier: str | None = None,
                     new: Definition | None = None) -> list[Definition]:
+        if table not in ('controls', 'models', 'conditions', 'variants') or (control is not None and table == 'controls'):
+            raise HTTPException(404, 'Unknown collection')
         with psycopg.connect(url, row_factory=dict_row) as connection:
             if control is not None:
                 if connection.execute('SELECT id FROM controls WHERE id = %s', (control,)).fetchone() is None:
@@ -82,15 +80,15 @@ def create_app(database_url: str | None = None) -> FastAPI:
             media_type='text/csv')
 
     @app.post('/controls/{control}/{kind}', status_code=201)
-    def create_child(control: str, kind: ChildKind, definition: Definition) -> Definition:
+    def create_child(control: str, kind: str, definition: Definition) -> Definition:
         return definitions(kind, control=control, new=definition)[0]
 
     @app.get('/controls/{control}/{kind}')
-    def list_children(control: str, kind: ChildKind) -> list[Definition]:
+    def list_children(control: str, kind: str) -> list[Definition]:
         return definitions(kind, control=control)
 
     @app.get('/controls/{control}/{kind}/{identifier}')
-    def get_child(control: str, kind: ChildKind, identifier: str) -> Definition:
+    def get_child(control: str, kind: str, identifier: str) -> Definition:
         return definitions(kind, control=control, identifier=identifier)[0]
 
     return app
