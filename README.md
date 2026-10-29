@@ -88,7 +88,9 @@ haa-report rank evidence.csv --variant active-only --format csv > ranking.csv
 ```
 
 The input is one control's saved seven-column evidence CSV. The CLI validates
-all rows, including other variants, before producing output. A header-only
+all rows, including other variants, before producing output. CSV dimension
+identifiers must be nonempty; imported files are not restricted to the API
+creation grammar described above. A header-only
 input succeeds with no observations. Invalid input produces an error on stderr
 and a nonzero exit status. No database, network, or running API is needed.
 

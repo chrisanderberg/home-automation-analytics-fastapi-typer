@@ -134,3 +134,10 @@ def test_cli_needs_no_database_or_network(tmp_path: Path, monkeypatch: 'pytest.M
     monkeypatch.delenv('TEST_DATABASE_URL', raising=False)
     monkeypatch.setattr(socket, 'socket', forbid_network)
     assert run_report(tmp_path, HEADER + 'X,c,v,1,1,1,1\n', '--format', 'csv')[0] == 0
+
+
+def test_imported_identifiers_follow_csv_contract(tmp_path: Path) -> None:
+    code, output, error = run_report(tmp_path, HEADER + 'external/model,custom context,v,1,1,1,1\n', '--format', 'csv')
+    assert (code, error) == (0, '')
+    row = list(csv.DictReader(io.StringIO(output)))[0]
+    assert (row['model'], row['condition'], row['rank']) == ('external/model', 'custom context', '1')
