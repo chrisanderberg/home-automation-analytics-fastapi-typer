@@ -1,0 +1,123 @@
+"""Seed and verify a small operator workflow using only HTTP and CLI boundaries."""
+import argparse
+import csv
+import io
+from pathlib import Path
+import subprocess
+import sys
+
+import httpx
+
+CONTROL = 'demo-living-room'
+OTHER = 'demo-bedroom'
+HEADER = ('model,condition,variant,acceptable_holding_ms,unacceptable_holding_ms,'
+          'acceptable_to_unacceptable_transitions,unacceptable_to_acceptable_transitions\r\n')
+# Left ranks Z/X/Y; the shared population is X/Y on both sides.
+OBSERVATIONS = [('Z', 'occupied', 'active-only', 1, 9),
+                ('X', 'occupied', 'active-only', 1, 4),
+                ('Y', 'evening', 'active-only', 2, 3),
+                ('X', 'occupied', 'all-models', 1, 4),
+                ('Y', 'evening', 'all-models', 2, 3)]
+EXPECTED = HEADER + (
+    'X,occupied,active-only,100,100,1,4\r\n'
+    'X,occupied,all-models,100,100,1,4\r\n'
+    'Y,evening,active-only,100,100,2,3\r\n'
+    'Y,evening,all-models,100,100,2,3\r\n'
+    'Z,occupied,active-only,100,100,1,9\r\n')
+
+
+def payload(index: int) -> dict[str, str | int]:
+    model, condition, variant, au, ua = OBSERVATIONS[index]
+    return dict(model=model, condition=condition, variant=variant, acceptable_holding_ms=100,
+                unacceptable_holding_ms=100, acceptable_to_unacceptable_transitions=au,
+                unacceptable_to_acceptable_transitions=ua)
+
+
+def seed(base_url: str, output: Path) -> None:
+    output.mkdir(parents=True, exist_ok=True)
+    with httpx.Client(base_url=base_url, timeout=10) as client:
+        for control in (CONTROL, OTHER):
+            response = client.post('/controls', json={'id': control})
+            assert response.status_code == 201, f'Use a fresh deployment: {response.text}'
+            for kind, identifiers in [('models', ('X', 'Y', 'Z')), ('conditions', ('occupied', 'evening')),
+                                      ('variants', ('active-only', 'all-models'))]:
+                for identifier in identifiers:
+                    assert client.post(f'/controls/{control}/{kind}', json={'id': identifier}).status_code == 201
+        assert client.get(f'/controls/{CONTROL}/data.csv').text == HEADER
+        invalid = payload(0)
+        invalid['acceptable_holding_ms'] = -1
+        assert client.post(f'/controls/{CONTROL}/observations', json=invalid,
+                           headers={'Idempotency-Key': 'sample-0'}).status_code == 422
+        assert client.get(f'/controls/{CONTROL}/data.csv').text == HEADER
+        for index in range(len(OBSERVATIONS)):
+            assert client.post(f'/controls/{CONTROL}/observations', json=payload(index),
+                               headers={'Idempotency-Key': f'sample-{index}'}).status_code == 204
+        response = client.get(f'/controls/{CONTROL}/data.csv')
+        assert response.status_code == 200 and response.text == EXPECTED
+        (output / 'evidence.csv').write_bytes(response.content)
+        assert client.get(f'/controls/{OTHER}/data.csv').text == HEADER
+    print('PASS: configuration, invalid input, exact export, and control isolation')
+
+
+def reports(output: Path, verify_saved: bool = False) -> None:
+    for command, arguments in [('rank', ['--variant', 'active-only']),
+                               ('compare', ['--left', 'active-only', '--right', 'all-models'])]:
+        for format in ('terminal', 'csv'):
+            result = subprocess.run([sys.executable, '-c', 'from analytics.reporting import app; app()',
+                                     command, str(output / 'evidence.csv'), *arguments, '--format', format],
+                                    check=True, capture_output=True, text=True)
+            assert result.stderr == ''
+            destination = output / f'{command}.{format}'
+            if verify_saved:
+                assert destination.read_text() == result.stdout
+            else:
+                destination.write_text(result.stdout)
+            if format == 'csv':
+                rows = list(csv.DictReader(io.StringIO(result.stdout)))
+                if command == 'rank':
+                    assert [(r['model'], r['rank'], r['stationary_acceptability_pct']) for r in rows] == [
+                        ('Z', '1', '90.000000'), ('X', '2', '80.000000'), ('Y', '3', '60.000000')]
+                    assert all(r['observed_acceptability_pct'] == '50.000000' for r in rows)
+                else:
+                    assert [(r['model'], r['left_rank'], r['right_rank'], r['stationary_change_pp']) for r in rows] == [
+                        ('X', '1', '1', '0.000000'), ('Y', '2', '2', '0.000000'), ('Z', '', '', '')]
+                    assert rows[0]['left_stationary_acceptability_pct'] == rows[0]['right_stationary_acceptability_pct'] == '80.000000'
+                    assert rows[1]['left_stationary_acceptability_pct'] == rows[1]['right_stationary_acceptability_pct'] == '60.000000'
+                    assert rows[2]['exclusion_reasons'] == 'right: absent'
+            else:
+                assert '80.000000' in result.stdout and '60.000000' in result.stdout
+    print('PASS: terminal and CSV rankings and shared-population comparison' + (' unchanged offline' if verify_saved else ''))
+
+
+def verify_restart(base_url: str, output: Path) -> None:
+    with httpx.Client(base_url=base_url, timeout=10) as client:
+        before = client.get(f'/controls/{CONTROL}/data.csv')
+        assert before.content == (output / 'evidence.csv').read_bytes()
+        for index in range(len(OBSERVATIONS)):
+            assert client.post(f'/controls/{CONTROL}/observations', json=payload(index),
+                               headers={'Idempotency-Key': f'sample-{index}'}).status_code == 204
+        changed = payload(0)
+        changed['acceptable_holding_ms'] = 101
+        assert client.post(f'/controls/{CONTROL}/observations', json=changed,
+                           headers={'Idempotency-Key': 'sample-0'}).status_code == 409
+        assert client.get(f'/controls/{CONTROL}/data.csv').content == before.content
+        assert client.get(f'/controls/{OTHER}/data.csv').text == HEADER
+    print('PASS: evidence, isolation, and retry protection retained after restart')
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('step', choices=['seed', 'reports', 'offline', 'verify-restart'])
+    parser.add_argument('--url', default='http://127.0.0.1:8000')
+    parser.add_argument('--output', type=Path, default=Path('workflow-output'))
+    args = parser.parse_args()
+    if args.step == 'seed':
+        seed(args.url, args.output)
+    elif args.step == 'verify-restart':
+        verify_restart(args.url, args.output)
+    else:
+        reports(args.output, verify_saved=args.step == 'offline')
+
+
+if __name__ == '__main__':
+    main()

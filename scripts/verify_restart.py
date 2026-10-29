@@ -1,6 +1,4 @@
 """Run against a disposable PostgreSQL cluster: PG_BIN=/path/to/bin uv run python scripts/verify_restart.py."""
-import csv
-import io
 import os
 from pathlib import Path
 import socket
@@ -10,6 +8,7 @@ import tempfile
 import time
 
 import httpx
+from operator_workflow import seed, reports, verify_restart
 
 
 def free_port() -> int:
@@ -55,32 +54,20 @@ def main() -> None:
             try:
                 subprocess.run([sys.executable, '-m', 'alembic', 'upgrade', 'head'], env=env, check=True)
                 api = start_api()
-                with httpx.Client(base_url=f'http://127.0.0.1:{api_port}') as client:
-                    assert client.post('/controls', json={'id': 'room'}).status_code == 201
-                    for kind in ('models', 'conditions', 'variants'):
-                        assert client.post(f'/controls/room/{kind}', json={'id': 'one'}).status_code == 201
-                    body = dict(model='one', condition='one', variant='one', acceptable_holding_ms=900000,
-                                unacceptable_holding_ms=100000, acceptable_to_unacceptable_transitions=9,
-                                unacceptable_to_acceptable_transitions=1)
-                    assert client.post('/controls/room/observations', json=body,
-                                       headers={'Idempotency-Key': 'persist'}).status_code == 204
-                    before = client.get('/controls/room/data.csv').text
+                base_url = f'http://127.0.0.1:{api_port}'
+                seed(base_url, root)
+                reports(root)
                 api.terminate()
                 api.wait(timeout=10)
                 api = None
-                postgres('restart')
+                postgres('stop')
+                try:
+                    reports(root, verify_saved=True)
+                finally:
+                    postgres('start')
                 api = start_api()
-                with httpx.Client(base_url=f'http://127.0.0.1:{api_port}') as client:
-                    assert client.get('/controls/room/data.csv').text == before
-                    assert client.post('/controls/room/observations', json=body,
-                                       headers={'Idempotency-Key': 'persist'}).status_code == 204
-                    assert client.get('/controls/room/data.csv').text == before
-                    body['acceptable_holding_ms'] = 1
-                    assert client.post('/controls/room/observations', json=body,
-                                       headers={'Idempotency-Key': 'persist'}).status_code == 409
-                    assert client.get('/controls/room/data.csv').text == before
-                    assert list(csv.DictReader(io.StringIO(before)))[0]['acceptable_holding_ms'] == '900000'
-                print('PASS: evidence and deduplication survive real API and PostgreSQL restarts')
+                verify_restart(base_url, root)
+                print('PASS: complete workflow survives real API and PostgreSQL restarts')
             finally:
                 if api is not None:
                     api.terminate()
