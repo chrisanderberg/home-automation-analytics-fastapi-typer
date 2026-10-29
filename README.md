@@ -74,3 +74,34 @@ PG_BIN=/usr/lib/postgresql/18/bin uv run python scripts/verify_restart.py
 
 Run as a non-root user. This check creates and removes its own temporary cluster
 and never restarts the database configured in `DATABASE_URL`.
+
+## Offline ranking
+
+Install the CLI without service dependencies with `pip install .` in a Python
+3.12+ environment. The service dependencies are available separately through
+`pip install '.[service]'`. Development setup with `uv sync` installs both for
+the full test suite.
+
+```sh
+haa-report rank evidence.csv --variant active-only
+haa-report rank evidence.csv --variant active-only --format csv > ranking.csv
+```
+
+The input is one control's saved seven-column evidence CSV. The CLI validates
+all rows, including other variants, before producing output. A header-only
+input succeeds with no observations. Invalid input produces an error on stderr
+and a nonzero exit status. No database, network, or running API is needed.
+
+Rankings use exact stationary acceptability ratios, with competition ranks and
+identifier ordering within ties. Observed acceptability is reported separately.
+Percentages have six decimal places; displayed rounding does not determine ties.
+Rows missing either holding duration or all transitions remain unranked with
+all applicable reasons. One-direction-only estimates remain ranked at 0% or
+100%, with an explicit evidence limitation.
+
+Report CSV includes model, condition, variant, rank, stationary and observed
+acceptability percentages, all four counters, status, and reasons. Unavailable
+values are empty; multiple reasons are separated by semicolons. The default
+terminal report displays the same fields in one labeled block per combination.
+
+Run CLI tests alone with `uv run pytest tests/test_reporting.py`.
