@@ -4,6 +4,7 @@ FastAPI service for control and evaluation definitions, backed by PostgreSQL.
 
 For Docker Compose deployment, persistent storage, and the complete operator
 workflow, see [Private deployment](docs/operations.md).
+For hands-on verification, follow [Manual testing](docs/manual-testing.md).
 Requires Python 3.12+, uv, and PostgreSQL.
 
 ```sh
