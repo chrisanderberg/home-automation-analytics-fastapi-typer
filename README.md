@@ -107,3 +107,38 @@ values are empty; multiple reasons are separated by semicolons. The default
 terminal report displays the same fields in one labeled block per combination.
 
 Run CLI tests alone with `uv run pytest tests/test_reporting.py`.
+
+## Compare evaluation variants
+
+```sh
+haa-report compare evidence.csv --left active-only --right active-and-inactive
+haa-report compare evidence.csv --left active-only --right active-and-inactive --format csv
+```
+
+Comparison ranks are shared-population ranks: only model-condition combinations
+rankable in both variants participate, and each side is reranked over that same
+population. Standalone `rank` results continue to use the selected variant's
+full rankable population.
+
+`rank_change` is right rank minus left rank. `stationary_change_pp` is right
+stationary percentage minus left stationary percentage, in percentage points.
+Changes are calculated from exact scores before six-decimal formatting.
+
+The output includes the union of both variants. Compared rows come first in
+left-rank/model/condition order; excluded rows follow in identifier order.
+Excluded rows retain available percentages and counters, explain absence or
+unrankability on each side, and leave ranks and changes empty. CSV fields are
+model, condition, left_variant, right_variant; then each side's prefixed ranking
+fields from rank through reasons; then rank_change, stationary_change_pp,
+comparison_status, and exclusion_reasons. Both left_rank and right_rank always
+refer to the shared population.
+
+With no common rankable combinations, terminal output explains why no comparison
+ranks exist. CSV still contains its header and excluded rows, with a diagnostic
+on stderr and a successful exit status. A header-only input has no data rows.
+Identical variant selections and unavailable variants in nonempty files fail.
+
+No convergence verdict or threshold is applied. Comparing acceptability criteria
+can investigate ranking agreement; comparing observation strategies can examine
+both rankings and stationary percentages. The output provides those measurements
+without deciding whether they have converged.

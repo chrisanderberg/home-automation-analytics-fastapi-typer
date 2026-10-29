@@ -66,7 +66,9 @@ def read_evidence(path: Path) -> list[Evidence]:
 def percentage(value: Fraction) -> str:
     # Round the exact ratio to six decimal percentage places, ties to even.
     units = round(value * 100_000_000)
-    return f'{units // 1_000_000}.{units % 1_000_000:06d}'
+    sign = '-' if units < 0 else ''
+    units = abs(units)
+    return f'{sign}{units // 1_000_000}.{units % 1_000_000:06d}'
 
 
 def unranked_reasons(row: Evidence) -> list[str]:
@@ -137,3 +139,80 @@ def rank(input: Path, variant: Annotated[str, typer.Option()],
         for values in result:
             typer.echo('\n'.join(f'{field}: {value}' for field, value in zip(REPORT_FIELDS, values)))
             typer.echo()
+
+
+SIDE_FIELDS = REPORT_FIELDS[3:]
+COMPARISON_FIELDS = ('model', 'condition', 'left_variant', 'right_variant',
+                     *(f'{side}_{field}' for side in ('left', 'right') for field in SIDE_FIELDS),
+                     'rank_change', 'stationary_change_pp', 'comparison_status', 'exclusion_reasons')
+
+
+def comparison(rows: list[Evidence], left: str, right: str) -> list[dict[str, str]]:
+    sides = [{(row.model, row.condition): row for row in rows if row.variant == variant}
+             for variant in (left, right)]
+    common = {key for key in sides[0].keys() & sides[1].keys()
+              if not unranked_reasons(sides[0][key]) and not unranked_reasons(sides[1][key])}
+    shared_reports = []
+    for side in sides:
+        shared_reports.append({(values[0], values[1]): dict(zip(REPORT_FIELDS, values))
+                               for values in ranking([side[key] for key in common])})
+    ordered = sorted(common, key=lambda key: (int(shared_reports[0][key]['rank']), *key))
+    ordered += sorted((sides[0].keys() | sides[1].keys()) - common)
+    output = []
+    for key in ordered:
+        result = dict.fromkeys(COMPARISON_FIELDS, '')
+        result.update(model=key[0], condition=key[1], left_variant=left, right_variant=right,
+                      comparison_status='compared' if key in common else 'excluded')
+        exclusions = []
+        for index, label in enumerate(('left', 'right')):
+            evidence = sides[index].get(key)
+            if evidence is None:
+                report = dict.fromkeys(SIDE_FIELDS, '')
+                report.update(status='absent', reasons='absent')
+                exclusions.append(f'{label}: absent')
+            else:
+                report = (shared_reports[index][key] if key in common
+                          else dict(zip(REPORT_FIELDS, ranking([evidence])[0])))
+                if key not in common:
+                    report['rank'] = ''
+                    exclusions.extend(f'{label}: {reason}' for reason in unranked_reasons(evidence))
+            result.update({f'{label}_{field}': report[field] for field in SIDE_FIELDS})
+        if key in common:
+            result['rank_change'] = str(int(result['right_rank']) - int(result['left_rank']))
+            result['stationary_change_pp'] = percentage(sides[1][key].score - sides[0][key].score)
+        result['exclusion_reasons'] = ';'.join(exclusions)
+        output.append(result)
+    return output
+
+
+@app.command()
+def compare(input: Path, left: Annotated[str, typer.Option()], right: Annotated[str, typer.Option()],
+            format: Annotated[str, typer.Option()] = 'terminal') -> None:
+    """Compare shared-population ranks; stationary changes are percentage points."""
+    try:
+        if format not in ('terminal', 'csv'):
+            raise ValueError('Format must be terminal or csv')
+        if left == right:
+            raise ValueError('Select two distinct variants')
+        rows = read_evidence(input)
+        variants = {row.variant for row in rows}
+        for variant in (left, right):
+            if rows and variant not in variants:
+                raise ValueError(f'Unavailable variant: {variant}')
+        result = comparison(rows, left, right)
+    except (OSError, UnicodeError, csv.Error, ValueError) as error:
+        typer.echo(f'Error: {error}', err=True)
+        raise typer.Exit(1) from error
+    if format == 'csv':
+        output = io.StringIO(newline='')
+        writer = csv.DictWriter(output, fieldnames=COMPARISON_FIELDS)
+        writer.writeheader()
+        writer.writerows(result)
+        typer.echo(output.getvalue(), nl=False)
+    else:
+        typer.echo('Shared-population ranks; stationary_change_pp is right minus left in percentage points.')
+        for row in result:
+            typer.echo('\n'.join(f'{field}: {value}' for field, value in row.items()))
+            typer.echo()
+    if not any(row['comparison_status'] == 'compared' for row in result):
+        typer.echo('No common rankable combinations. No comparison ranks or changes are available.', err=format == 'csv')
