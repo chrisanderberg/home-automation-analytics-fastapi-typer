@@ -20,7 +20,10 @@ Interactive API documentation is available at `/docs`.
 
 POST and GET `/controls` create and list controls. GET `/controls/{control}`
 inspects one. Equivalent operations for `models`, `conditions`, and `variants`
-live under `/controls/{control}/{kind}` and `/controls/{control}/{kind}/{id}`.
+have separate collection paths under `/controls/{control}/models`,
+`/controls/{control}/conditions`, and `/controls/{control}/variants`. Append
+`/{identifier}` to inspect, update, or delete an individual definition. Swagger
+groups these operations by collection; there is no `kind` input.
 Creation accepts `id`, optional `name`, and optional `description`.
 Identifiers start with an ASCII letter or digit and contain letters, digits,
 hyphens, or underscores. They are case-sensitive and scoped by control and

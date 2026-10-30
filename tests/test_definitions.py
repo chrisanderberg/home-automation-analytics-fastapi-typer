@@ -77,3 +77,22 @@ def test_unknown_collection(database_url: str) -> None:
         assert client.get('/controls/room/unknown').status_code == 404
         assert client.get('/controls/room/unknown/example').status_code == 404
         assert client.post('/controls/room/unknown', json={'id': 'example'}).status_code == 404
+
+
+def test_openapi_exposes_explicit_definition_collections(database_url: str) -> None:
+    with TestClient(create_app(database_url)) as client:
+        response = client.get('/openapi.json')
+        assert response.status_code == 200
+        paths = response.json()['paths']
+        assert all('{kind}' not in path for path in paths)
+        operations = []
+        for collection, singular in [('models', 'model'), ('conditions', 'condition'), ('variants', 'variant')]:
+            prefix = '/controls/{control}/' + collection
+            for suffix, methods in [('', ['get', 'post']), ('/{identifier}', ['get', 'patch', 'delete'])]:
+                for method in methods:
+                    operation = paths[prefix + suffix][method]
+                    assert operation['tags'] == [collection]
+                    assert singular in operation['operationId']
+                    assert all(parameter['name'] != 'kind' for parameter in operation.get('parameters', []))
+                    operations.append(operation['operationId'])
+        assert len(set(operations)) == 15

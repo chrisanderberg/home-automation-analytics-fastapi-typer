@@ -4,7 +4,7 @@ from analytics.evidence import Observation, export, record
 from analytics.maintenance import MetadataUpdate, delete_definition, update_metadata
 
 import psycopg
-from fastapi import FastAPI, Header, HTTPException, Response
+from fastapi import APIRouter, FastAPI, Header, HTTPException, Response
 from psycopg import sql
 from psycopg.rows import dict_row
 from analytics.definitions import DEFINITION_TABLES, Definition
@@ -77,38 +77,42 @@ def create_app(database_url: str | None = None) -> FastAPI:
         record(url, control, idempotency_key, observation)
         return Response(status_code=204)
 
-    @app.post('/controls/{control}/{kind}', status_code=201)
-    def create_child(control: str, kind: str, definition: Definition) -> Definition:
-        return definitions(kind, control=control, new=definition)[0]
-
-    @app.get('/controls/{control}/{kind}')
-    def list_children(control: str, kind: str) -> list[Definition]:
-        return definitions(kind, control=control)
-
-    @app.get('/controls/{control}/{kind}/{identifier}')
-    def get_child(control: str, kind: str, identifier: str) -> Definition:
-        return definitions(kind, control=control, identifier=identifier)[0]
-
     @app.patch('/controls/{control}')
     def patch_control(control: str, update: MetadataUpdate) -> Definition:
         return Definition.model_validate(update_metadata(url, control, 'controls', control, update))
-
-    @app.patch('/controls/{control}/{kind}/{identifier}')
-    def patch_child(control: str, kind: str, identifier: str, update: MetadataUpdate) -> Definition:
-        if kind == 'controls':
-            raise HTTPException(404, 'Unknown collection')
-        return Definition.model_validate(update_metadata(url, control, kind, identifier, update))
 
     @app.delete('/controls/{control}', status_code=204)
     def delete_control(control: str) -> Response:
         delete_definition(url, control, 'controls', control)
         return Response(status_code=204)
 
-    @app.delete('/controls/{control}/{kind}/{identifier}', status_code=204)
-    def delete_child(control: str, kind: str, identifier: str) -> Response:
-        if kind == 'controls':
-            raise HTTPException(404, 'Unknown collection')
-        delete_definition(url, control, kind, identifier)
-        return Response(status_code=204)
+    def register_children(collection: str, singular: str) -> None:
+        router = APIRouter(prefix='/controls/{control}/' + collection, tags=[collection])
 
+        @router.post('', status_code=201, operation_id=f'create_{singular}', summary=f'Create {singular}')
+        def create_child(control: str, definition: Definition) -> Definition:
+            return definitions(collection, control=control, new=definition)[0]
+
+        @router.get('', operation_id=f'list_{collection}', summary=f'List {collection}')
+        def list_children(control: str) -> list[Definition]:
+            return definitions(collection, control=control)
+
+        @router.get('/{identifier}', operation_id=f'get_{singular}', summary=f'Get {singular}')
+        def get_child(control: str, identifier: str) -> Definition:
+            return definitions(collection, control=control, identifier=identifier)[0]
+
+        @router.patch('/{identifier}', operation_id=f'update_{singular}', summary=f'Update {singular} metadata')
+        def patch_child(control: str, identifier: str, update: MetadataUpdate) -> Definition:
+            return Definition.model_validate(update_metadata(url, control, collection, identifier, update))
+
+        @router.delete('/{identifier}', status_code=204, operation_id=f'delete_{singular}', summary=f'Delete {singular}')
+        def delete_child(control: str, identifier: str) -> Response:
+            delete_definition(url, control, collection, identifier)
+            return Response(status_code=204)
+
+        app.include_router(router)
+
+    register_children('models', 'model')
+    register_children('conditions', 'condition')
+    register_children('variants', 'variant')
     return app
