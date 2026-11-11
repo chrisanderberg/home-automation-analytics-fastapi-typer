@@ -19,3 +19,7 @@ Before reviewing changes or preparing a PR for review, read `docs/agents/review.
 ### Implementation handoff
 
 Before finishing an implementation task, complete the implementation handoff in `docs/agents/issue-tracker.md`. When CodeRabbit is requested, use the execution guidance in `docs/agents/review.md`; configuration and local agent reviews do not count as a CodeRabbit run.
+
+### Portability and privacy
+
+Use repository-relative paths and generic examples in tracked files. Keep personal names, usernames, email addresses, machine-specific home paths, and real credentials out of documentation, fixtures, and commit messages. Keep deployment credentials in ignored local configuration.

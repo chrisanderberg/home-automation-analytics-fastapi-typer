@@ -6,7 +6,7 @@ This checks the running service and the installed CLI, not just the test suite.
 
 ## 1. Open the service
 
-In a VM terminal:
+In a terminal, from your checkout:
 
 ```sh
 cd /path/to/home-automation-analytics
@@ -18,8 +18,7 @@ browser. This is interactive API documentation, not a dashboard. Expand an
 operation, click **Try it out**, fill its inputs, and click **Execute**.
 
 If a later Docker command reports permission denied, open a new login session
-to pick up Docker group membership. In this existing agent session,
-`sudo -u "$(id -un)" -- docker compose ...` also refreshes the group membership.
+to pick up Docker group membership. Then retry the command.
 
 ## 2. Try definition operations manually
 
