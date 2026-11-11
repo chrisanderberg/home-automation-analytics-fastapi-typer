@@ -1,15 +1,15 @@
 # Ticket 06 review and verification
 
 Recorded: 2026-10-29
-Baseline: e2b9dee
-Reviewed head: 688932c
+Baseline: 7669739
+Reviewed head: 236b57f
 
 Local Standards review: 0 findings.
 Local Spec review: 0 code findings; the deployment verification gap was subsequently closed below.
 CodeRabbit CLI: completed with 0 findings.
 
 ```sh
-coderabbit review --agent --committed --base-commit e2b9dee --config \
+coderabbit review --agent --committed --base-commit 7669739 --config \
   docs/agents/review.md GLOSSARY.md \
   docs/adr/0001-model-performance-scope.md \
   docs/adr/0002-external-cumulative-evidence.md \

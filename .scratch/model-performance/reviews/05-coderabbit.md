@@ -1,15 +1,15 @@
 # Ticket 05 review
 
 Date: 2026-10-28
-Baseline: 68dab13
-Reviewed head: e9717cb
+Baseline: f7bfe24
+Reviewed head: d17cdb3
 
 Local Standards review: 0 findings.
 Local Spec review: 0 findings.
 CodeRabbit CLI: completed, exit 0, 0 findings.
 
 ```sh
-coderabbit review --agent --committed --base-commit 68dab13 --config \
+coderabbit review --agent --committed --base-commit f7bfe24 --config \
   docs/agents/review.md GLOSSARY.md \
   docs/adr/0001-model-performance-scope.md \
   docs/adr/0004-report-from-exported-evidence.md \

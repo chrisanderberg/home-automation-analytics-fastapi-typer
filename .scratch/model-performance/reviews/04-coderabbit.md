@@ -1,15 +1,15 @@
 # Ticket 04 review
 
 Date: 2026-10-28
-Baseline: 941133a
-Reviewed head: acfaa6e
+Baseline: 5e3d46b
+Reviewed head: bd49952
 
 Local Standards review: 0 findings.
 Local Spec review: 0 findings.
 CodeRabbit CLI: completed, exit 0, one minor finding.
 
 ```sh
-coderabbit review --agent --committed --base-commit 941133a --config \
+coderabbit review --agent --committed --base-commit 5e3d46b --config \
   docs/agents/review.md GLOSSARY.md \
   docs/adr/0001-model-performance-scope.md \
   docs/adr/0004-report-from-exported-evidence.md \

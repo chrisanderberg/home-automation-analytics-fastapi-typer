@@ -1,15 +1,15 @@
 # Ticket 07 review and deployment
 
 Date: 2026-10-30
-Baseline: 0a2ab76
-Reviewed head: 502b12a
+Baseline: d580c73
+Reviewed head: 23ecf99
 
 Local Standards: 0 findings.
 Local Spec: 0 findings.
 CodeRabbit CLI: completed, exit 0, 0 findings.
 
 ```sh
-coderabbit review --agent --committed --base-commit 0a2ab76 --config \
+coderabbit review --agent --committed --base-commit d580c73 --config \
   docs/agents/review.md GLOSSARY.md \
   .scratch/model-performance/issues/07-explicit-definition-routes.md
 ```

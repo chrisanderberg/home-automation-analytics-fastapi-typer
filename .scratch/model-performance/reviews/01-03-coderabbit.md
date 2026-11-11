@@ -1,14 +1,14 @@
 # CodeRabbit review of tickets 01–03
 
 Date: 2026-10-28
-Baseline: ca19e12
-Reviewed head: de7865b
+Baseline: e9681a8
+Reviewed head: 671da76
 Result: completed, two findings. CLI exited 0 with review_completed.
 
 Command:
 
 ```sh
-coderabbit review --agent --committed --base-commit ca19e12 --config \
+coderabbit review --agent --committed --base-commit e9681a8 --config \
   docs/agents/review.md GLOSSARY.md \
   docs/adr/0001-model-performance-scope.md \
   docs/adr/0002-external-cumulative-evidence.md \

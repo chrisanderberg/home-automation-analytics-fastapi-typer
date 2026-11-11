@@ -19,7 +19,7 @@
 
 ### 2026-10-29 implemented; Docker acceptance pending
 
-Implementation commit: 688932c. Dockerfile, Compose configuration, operator
+Implementation commit: 236b57f. Dockerfile, Compose configuration, operator
 instructions, repeatable operator/Compose verification scripts, and the HTTP/CLI
 end-to-end test are implemented.
 

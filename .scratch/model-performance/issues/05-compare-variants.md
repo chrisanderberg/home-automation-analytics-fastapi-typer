@@ -20,13 +20,13 @@
 
 ### 2026-10-28 completed
 
-Implementation commit: e9717cb. All acceptance criteria are implemented.
+Implementation commit: d17cdb3. All acceptance criteria are implemented.
 
 Eight comparison CLI tests and the full 56-test suite passed. Strict
 typechecking passed. The CLI test also runs with socket access blocked.
 
 Local Standards and Spec reviews each reported zero findings. CodeRabbit
-completed against 68dab13 through e9717cb with zero findings. See the
+completed against f7bfe24 through d17cdb3 with zero findings. See the
 [review record](../reviews/05-coderabbit.md) for the command and verification.
 
 No implementation blocker remains. Next task: ticket 06, Run the complete
