@@ -21,7 +21,7 @@ Keep shared implementation internally; no database migration is required.
 
 ### 2026-10-30 completed
 
-Implementation commit: 23ecf99. All acceptance criteria are implemented.
+Implementation commit: d124aeb. All acceptance criteria are implemented.
 The full suite passed 58 tests, and strict typechecking passed. Local Standards
 and Spec reviews and CodeRabbit completed with zero findings.
 

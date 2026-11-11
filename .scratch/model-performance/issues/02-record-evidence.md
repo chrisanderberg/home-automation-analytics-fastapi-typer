@@ -21,7 +21,7 @@
 
 ### 2026-10-28 implementation reconciliation
 
-Implementation committed in 20538a6. The latest combined verification passed
+Implementation committed in 4633f45. The latest combined verification passed
 37 PostgreSQL-backed tests and strict typechecking. Local Standards and Spec
 reviews completed with no outstanding actionable findings.
 
@@ -31,6 +31,6 @@ the current ticket and specification.
 
 The separate real API/PostgreSQL restart check also passed.
 
-CodeRabbit completed a review of tickets 01–03 from e9681a8 through 671da76.
+CodeRabbit completed a review of tickets 01–03 from ca19e12 through de7865b.
 Both findings were addressed, followed by 38 passing PostgreSQL-backed tests
 and passing strict typechecking. See [review record](../reviews/01-03-coderabbit.md).

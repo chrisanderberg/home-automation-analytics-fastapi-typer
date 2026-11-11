@@ -21,7 +21,7 @@
 
 ### 2026-10-28 completed
 
-Implementation commit: bd49952. The follow-up handoff commit records the review,
+Implementation commit: acfaa6e. The follow-up handoff commit records the review,
 clarifies imported identifier validation, and adds its regression coverage.
 
 All acceptance criteria are implemented. Ten CLI tests and the full 48-test
