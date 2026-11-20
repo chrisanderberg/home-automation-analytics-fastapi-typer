@@ -113,12 +113,9 @@ def ranking(rows: list[Evidence]) -> list[list[str]]:
 
 
 @app.command()
-def rank(input: Path, variant: Annotated[str, typer.Option()],
-         format: Annotated[str, typer.Option()] = 'terminal') -> None:
-    """Rank model-condition combinations for one evaluation variant."""
+def view(input: Path, variant: str, details: bool = False) -> None:
+    """View global ranks: haa-report view data.csv VARIANT [--details]."""
     try:
-        if format not in ('terminal', 'csv'):
-            raise ValueError('Format must be terminal or csv')
         rows = read_evidence(input)
         selected = [row for row in rows if row.variant == variant]
         if rows and not selected:
@@ -127,18 +124,8 @@ def rank(input: Path, variant: Annotated[str, typer.Option()],
     except (OSError, UnicodeError, csv.Error, ValueError) as error:
         typer.echo(f'Error: {error}', err=True)
         raise typer.Exit(1) from error
-    if format == 'csv':
-        output = io.StringIO(newline='')
-        writer = csv.writer(output)
-        writer.writerow(REPORT_FIELDS)
-        writer.writerows(result)
-        typer.echo(output.getvalue(), nl=False)
-    else:
-        if not result:
-            typer.echo('No observations.')
-        for values in result:
-            typer.echo('\n'.join(f'{field}: {value}' for field, value in zip(REPORT_FIELDS, values)))
-            typer.echo()
+    from analytics.view_rendering import render_view
+    render_view(variant, result, details)
 
 
 SIDE_FIELDS = REPORT_FIELDS[3:]

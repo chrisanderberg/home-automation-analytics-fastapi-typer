@@ -71,8 +71,8 @@ comparison because it is absent from all-models.
 Run the commands yourself against the saved export:
 
 ```sh
-uv run haa-report rank workflow-output/evidence.csv --variant active-only
-uv run haa-report rank workflow-output/evidence.csv --variant active-only --format csv
+uv run haa-report view workflow-output/evidence.csv active-only
+uv run haa-report view workflow-output/evidence.csv active-only --details
 uv run haa-report compare workflow-output/evidence.csv --left active-only --right all-models
 uv run haa-report compare workflow-output/evidence.csv --left active-only --right all-models --format csv
 ```

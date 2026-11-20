@@ -8,19 +8,19 @@
 
 ## Acceptance criteria
 
-- [ ] The view command accepts the input CSV and variant as positional arguments and produces a grid without requiring extra options.
-- [ ] The heading identifies the selected variant and explains that ranks cover all rankable model-condition combinations within it. Rows are models and columns are conditions represented in that variant's evidence.
-- [ ] Cells show global ranks based on exact stationary acceptability. Preserve competition ties, deterministic ordering, existing display rounding, and the distinction from observed acceptability. Reordering input rows does not change results.
-- [ ] Default output omits routine scores and evidence counters. Rank colors reinforce relative order, with better ranks toward green and worse ranks toward red; equal ranks receive equal treatment. A legend explains the display without implying absolute quality or confidence thresholds.
-- [ ] An absent combination displays an em dash; an observed but unrankable combination displays a question mark. List each unrankable combination and all its reasons below the grid.
-- [ ] One-direction-only evidence retains its eligible rank, including scores of zero or one hundred percent, with a warning marker and explanation visible by default.
-- [ ] The details option appends identifiers, ranks where available, stationary and observed acceptability, all four evidence counters, and diagnostic explanations after the grid. Clearly label unavailable values.
-- [ ] Every rank, marker, and warning remains understandable without color. Redirected output is readable text with no color escapes.
-- [ ] Wide grids split into successive condition-column groups with repeated model labels. Long identifiers wrap without silent truncation or loss of label-to-value association.
-- [ ] Preserve offline operation, the existing seven-column input contract, header-only explanations, and validation of malformed CSV, duplicate combinations, invalid counters, and unavailable variants.
-- [ ] Remove the old rank command and its variant and format options without compatibility aliases. Do not offer calculated CSV output from view. Obsolete standalone invocations fail clearly.
-- [ ] Update standalone examples in CLI help, the README, manual-testing instructions, and operator workflows to use view. Export-and-view checks assert the new terminal results instead of calculated CSV reports, including offline repeatability.
-- [ ] Automated CLI input/output tests cover the above behavior with independently calculated fixtures. Manually inspect representative colored and plain grids, including narrow output and long identifiers, and record the result.
+- [x] The view command accepts the input CSV and variant as positional arguments and produces a grid without requiring extra options.
+- [x] The heading identifies the selected variant and explains that ranks cover all rankable model-condition combinations within it. Rows are models and columns are conditions represented in that variant's evidence.
+- [x] Cells show global ranks based on exact stationary acceptability. Preserve competition ties, deterministic ordering, existing display rounding, and the distinction from observed acceptability. Reordering input rows does not change results.
+- [x] Default output omits routine scores and evidence counters. Rank colors reinforce relative order, with better ranks toward green and worse ranks toward red; equal ranks receive equal treatment. A legend explains the display without implying absolute quality or confidence thresholds.
+- [x] An absent combination displays an em dash; an observed but unrankable combination displays a question mark. List each unrankable combination and all its reasons below the grid.
+- [x] One-direction-only evidence retains its eligible rank, including scores of zero or one hundred percent, with a warning marker and explanation visible by default.
+- [x] The details option appends identifiers, ranks where available, stationary and observed acceptability, all four evidence counters, and diagnostic explanations after the grid. Clearly label unavailable values.
+- [x] Every rank, marker, and warning remains understandable without color. Redirected output is readable text with no color escapes.
+- [x] Wide grids split into successive condition-column groups with repeated model labels. Long identifiers wrap without silent truncation or loss of label-to-value association.
+- [x] Preserve offline operation, the existing seven-column input contract, header-only explanations, and validation of malformed CSV, duplicate combinations, invalid counters, and unavailable variants.
+- [x] Remove the old rank command and its variant and format options without compatibility aliases. Do not offer calculated CSV output from view. Obsolete standalone invocations fail clearly.
+- [x] Update standalone examples in CLI help, the README, manual-testing instructions, and operator workflows to use view. Export-and-view checks assert the new terminal results instead of calculated CSV reports, including offline repeatability.
+- [x] Automated CLI input/output tests cover the above behavior with independently calculated fixtures. Manually inspect representative colored and plain grids, including narrow output and long identifiers, and record the result.
 
 ## Validation and scope
 
@@ -35,3 +35,34 @@ Rendering library, border characters, warning marker, stable axis ordering, pale
 ### 2026-11-20: Approved breakdown
 
 Created from the approved terminal-visualizations spec using to-tickets. Both tickets have no blockers; sequential implementation is recommended because they touch shared CLI and operator-workflow code. Implementation and validation have not started.
+
+
+### 2026-11-20: Implementation handoff
+
+Implementation is in the commit containing this note on `t3/view-variant-grid`.
+The branch began at integration baseline `bdd2d2d9622ca405256b599c467b2d40861a59a1`.
+Merged the latest local `terminal-visualizations` tip before handoff; already up to date.
+
+Implemented positional view, optional details, grouped rank grids, relative colors,
+markers and diagnostics. Preserved exact calculations and comparison behavior.
+Updated standalone docs and operator report/offline checks. Rich is an explicit dependency.
+
+Verification actually run:
+- Initial CLI grid test failed because view did not exist, then passed after implementation.
+- Adapted analytical CLI regressions exposed rendering-width assertions; corrected the
+  test terminal width while retaining exact expected arithmetic.
+- `uv run pytest tests/test_reporting.py tests/test_comparison.py tests/test_view.py -q`: 21 passed.
+- `uv run mypy src tests scripts`: strict checks passed for 19 files.
+- `git diff --check`: passed.
+- Operator reports and saved-output repeatability passed against the operator fixture CSV.
+- Inspected actual PTY output with truecolor at 40 columns and redirected plain output.
+  Long model and condition identifiers wrapped completely, condition groups repeated
+  model labels, and ranks, missing cells, unrankable cells and warnings remained distinct.
+  Color progressed from green through intermediate colors to red.
+
+Remaining verification gaps: the real HTTP/PostgreSQL workflow was not run because
+TEST_DATABASE_URL is unset and Docker socket access is denied. Resume it with an
+accessible test PostgreSQL administrator URL using `uv run pytest tests/test_workflow.py`.
+Color was manually inspected; automated assertions cover plain output and grouping.
+Local integration review: pending parent execution. CodeRabbit: pending parent execution.
+Acceptance checkboxes record implemented behavior, not completion of these pending reviews.

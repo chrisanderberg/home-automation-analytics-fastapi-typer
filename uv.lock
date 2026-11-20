@@ -173,6 +173,7 @@ name = "home-automation-analytics"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "rich" },
     { name = "typer" },
 ]
 
@@ -198,6 +199,7 @@ requires-dist = [
     { name = "alembic", marker = "extra == 'service'", specifier = ">=1.14" },
     { name = "fastapi", marker = "extra == 'service'", specifier = ">=0.115" },
     { name = "psycopg", extras = ["binary"], marker = "extra == 'service'", specifier = ">=3.2" },
+    { name = "rich", specifier = ">=14" },
     { name = "sqlalchemy", marker = "extra == 'service'", specifier = ">=2.0" },
     { name = "typer", specifier = ">=0.27.3" },
     { name = "uvicorn", marker = "extra == 'service'", specifier = ">=0.34" },
