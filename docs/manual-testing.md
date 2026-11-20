@@ -77,7 +77,8 @@ uv run haa-report compare workflow-output/evidence.csv active-only all-models --
 ```
 
 The grid shows Z ranked 1, X ranked 2, Y ranked 3. With --details, expect
-90%, 80%, and 60% stationary acceptability respectively. Observed
+score and evidence tables after the grid, with 90.000000%, 80.000000%, and
+60.000000% stationary acceptability respectively. Observed
 acceptability is 50% for all three. This distinction is intentional.
 
 For comparison, X has rank 1 on both sides and Y has rank 2 on both sides.
@@ -156,3 +157,15 @@ PostgreSQL volume to clean them up if it contains anything you want to retain.
 
 Manual acceptance is complete when each expected result above has been observed.
 Then choose the first real control and plan its measurement integration.
+
+### Inspect single-variant detail tables
+
+Run the view command above with COLUMNS=120 and COLUMNS=40. Confirm each score
+stays associated with its model and condition as metric groups split into
+successive tables. Check both holding durations in milliseconds and both
+directional user-initiated transition counts. Long identifiers and headings
+must wrap completely, and integer counters must remain intact. N/A denotes
+unavailable values; actual zero values remain numeric. Warnings and all
+unrankability reasons belong below the tables with model, condition, and variant.
+Repeat with FORCE_COLOR=1 and redirect stdout; the saved text must contain no
+color escapes. Compare repeated saved reports with the offline checks above.

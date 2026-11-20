@@ -43,12 +43,10 @@ def render_view(variant: str, rows: list[list[str]], details: bool) -> None:
         console.print(table)
     console.print('Ranks: smaller is better; green to red shows relative order, not quality or confidence. '
                   '— absent; ? unrankable; ! only one transition direction observed.')
-    for record in records:
-        if record["reasons"]:
-            console.print(Text(f'{record["model"]} / {record["condition"]}: {record["reasons"]}'))
     if details:
-        console.print('Details')
-        for detail_values in rows:
-            console.print(Text('\n'.join(f'{field}: {value or "unavailable"}'
-                                         for field, value in zip(REPORT_FIELDS, detail_values))))
-            console.print()
+        from analytics.view_details import render_details
+        render_details(console, variant, records)
+    else:
+        for record in records:
+            if record["reasons"]:
+                console.print(Text(f'{record["model"]} / {record["condition"]}: {record["reasons"]}'))

@@ -112,8 +112,12 @@ View shows global ranks in a model-by-condition grid. Green to red indicates
 relative rank only. Missing combinations show —; unrankable observations show ?;
 one-direction estimates show ! with explanations below the grid. Wide grids
 split into condition groups, and long identifiers wrap. Redirected output has no
-color escapes. Use --details for identifiers, scores, counters, and diagnostics;
-unavailable values are labeled explicitly. Calculated CSV output and the old
+color escapes. Use --details for separate score and evidence tables with model and condition on each row.
+The selected variant appears above the tables. Scores retain six decimal places;
+holding durations use milliseconds and transition counts are exact integers.
+N/A means unavailable, distinct from zero. Narrow terminals split metric groups
+and repeat identifiers; long labels wrap. Diagnostics below the tables identify
+the model, condition, and variant. Calculated CSV output and the old
 rank command are no longer supported for standalone reports.
 
 Run CLI tests alone with `uv run pytest tests/test_reporting.py`.

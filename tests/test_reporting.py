@@ -15,10 +15,23 @@ REPORT_HEADER = ['model', 'condition', 'variant', 'rank', 'stationary_acceptabil
 def detail_rows(output: str) -> list[dict[str, str]]:
     if 'Details\n' not in output:
         return []
+    details = output.split('Details\n', 1)[1]
+    variant = details.splitlines()[0].removeprefix('Variant: ')
+    scores, evidence = details.split('Evidence', 1)
+    def cells(text: str) -> list[list[str]]:
+        return [[cell.strip() for cell in line.split('│')[1:-1]]
+                for line in text.splitlines() if line.startswith('│')]
     records = []
-    for block in output.split('Details\n', 1)[1].strip().split('\n\n'):
-        record = dict(line.split(': ', 1) for line in block.splitlines())
-        records.append({key: '' if value == 'unavailable' else value for key, value in record.items()})
+    for score, counters in zip(cells(scores), cells(evidence)):
+        model, condition, rank, stationary, observed = score
+        reasons = ''
+        prefix = f'Model: {model} | Condition: {condition} | Variant: {variant} | '
+        for line in details.splitlines():
+            if line.startswith(prefix):
+                reasons = line[len(prefix):]
+        status = 'unranked' if rank == 'N/A' else 'one_direction_only' if reasons else 'ranked'
+        values = [model, condition, variant, rank, stationary, observed, *counters[2:], status, reasons]
+        records.append(dict(zip(REPORT_HEADER, ('' if value == 'N/A' else value for value in values))))
     return records
 
 
@@ -95,11 +108,9 @@ def test_empty_file_and_variant_selection(tmp_path: Path) -> None:
 def test_terminal_contains_analytical_fields(tmp_path: Path) -> None:
     code, output, error = run_report(tmp_path, HEADER + 'X,c,v,900000,100000,9,1\n')
     assert (code, error) == (0, '')
-    for field, value in [('model', 'X'), ('rank', '1'), ('stationary_acceptability_pct', '50.000000'),
-                         ('observed_acceptability_pct', '90.000000'), ('acceptable_holding_ms', '900000'),
-                         ('unacceptable_holding_ms', '100000'), ('acceptable_to_unacceptable_transitions', '9'),
-                         ('unacceptable_to_acceptable_transitions', '1'), ('status', 'ranked')]:
-        assert f'{field}: {value}' in output
+    row = detail_rows(output)[0]
+    assert [row[key] for key in REPORT_HEADER[3:10]] == [
+        '1', '50.000000', '90.000000', '900000', '100000', '9', '1']
     code, output, error = run_report(tmp_path, HEADER + 'X,c,v,0,0,0,0\n')
     assert code == 0 and error == ''
     for reason in ('zero acceptable holding duration', 'zero unacceptable holding duration', 'no user-initiated transitions'):

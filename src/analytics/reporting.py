@@ -119,7 +119,7 @@ def ranking(rows: list[Evidence]) -> list[list[str]]:
 
 @app.command()
 def view(input: Path, variant: str, details: bool = False) -> None:
-    """View global ranks: haa-report view data.csv VARIANT [--details]."""
+    """View global ranks. Use --details for score and evidence tables with diagnostics."""
     try:
         rows = read_evidence(input)
         selected = [row for row in rows if row.variant == variant]
