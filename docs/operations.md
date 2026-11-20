@@ -63,8 +63,8 @@ milliseconds per observed combination with these directional transition counts:
 
 It saves `workflow-output/evidence.csv`, verifies its exact header and counters,
 and verifies that the bedroom export is still empty. The report step executes
-the CLI and saves `rank.terminal`, `rank.csv`, `compare.terminal`, and
-`compare.csv`. Assertions verify standalone Z/X/Y ranks 1/2/3 at 90/80/60%, and
+the CLI and saves `view.terminal`, `view.details`, `compare.terminal`, and
+`compare.details`. Assertions verify standalone Z/X/Y ranks 1/2/3 at 90/80/60%, and
 shared X/Y ranks 1/2 on both sides with zero changes. Z is excluded from the
 comparison because it is absent from all-models.
 
@@ -73,8 +73,8 @@ Run the commands yourself against the saved export:
 ```sh
 uv run haa-report view workflow-output/evidence.csv active-only
 uv run haa-report view workflow-output/evidence.csv active-only --details
-uv run haa-report compare workflow-output/evidence.csv --left active-only --right all-models
-uv run haa-report compare workflow-output/evidence.csv --left active-only --right all-models --format csv
+uv run haa-report compare workflow-output/evidence.csv active-only all-models
+uv run haa-report compare workflow-output/evidence.csv active-only all-models --details
 ```
 
 For a CLI-only installation, use `pip install .` in a virtual environment.

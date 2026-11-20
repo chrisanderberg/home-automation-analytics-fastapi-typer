@@ -72,8 +72,8 @@ GET the conditions and variants too. Open
 uv run haa-report --help
 uv run haa-report view workflow-output/evidence.csv active-only
 uv run haa-report view workflow-output/evidence.csv active-only --details
-uv run haa-report compare workflow-output/evidence.csv --left active-only --right all-models
-uv run haa-report compare workflow-output/evidence.csv --left active-only --right all-models --format csv
+uv run haa-report compare workflow-output/evidence.csv active-only all-models
+uv run haa-report compare workflow-output/evidence.csv active-only all-models --details
 ```
 
 The grid shows Z ranked 1, X ranked 2, Y ranked 3. With --details, expect
@@ -126,7 +126,7 @@ Save baseline report files:
 
 ```sh
 uv run haa-report view workflow-output/evidence.csv active-only --details > workflow-output/manual-view-before.txt
-uv run haa-report compare workflow-output/evidence.csv --left active-only --right all-models --format csv > workflow-output/manual-compare-before.csv
+uv run haa-report compare workflow-output/evidence.csv active-only all-models --details > workflow-output/manual-compare-before.txt
 docker compose stop
 curl --max-time 3 http://127.0.0.1:8000/controls
 ```
@@ -135,9 +135,9 @@ Expect the curl request to fail because the service is stopped. Now run:
 
 ```sh
 uv run haa-report view workflow-output/evidence.csv active-only --details > workflow-output/manual-view-offline.txt
-uv run haa-report compare workflow-output/evidence.csv --left active-only --right all-models --format csv > workflow-output/manual-compare-offline.csv
+uv run haa-report compare workflow-output/evidence.csv active-only all-models --details > workflow-output/manual-compare-offline.txt
 diff -u workflow-output/manual-view-before.txt workflow-output/manual-view-offline.txt
-diff -u workflow-output/manual-compare-before.csv workflow-output/manual-compare-offline.csv
+diff -u workflow-output/manual-compare-before.txt workflow-output/manual-compare-offline.txt
 docker compose up --wait --wait-timeout 180
 curl --fail http://127.0.0.1:8000/controls/demo-living-room/data.csv -o workflow-output/manual-after-restart.csv
 diff -u workflow-output/evidence.csv workflow-output/manual-after-restart.csv

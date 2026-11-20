@@ -1,7 +1,5 @@
 """Seed and verify a small operator workflow using only HTTP and CLI boundaries."""
 import argparse
-import csv
-import io
 from pathlib import Path
 import subprocess
 import sys
@@ -60,31 +58,32 @@ def seed(base_url: str, output: Path) -> None:
 
 
 def reports(output: Path, verify_saved: bool = False) -> None:
-    for command, arguments in [('view', ['active-only', '--details']),
-                               ('compare', ['--left', 'active-only', '--right', 'all-models'])]:
-        for format in (('terminal',) if command == 'view' else ('terminal', 'csv')):
+    for command, arguments in [('view', ['active-only']),
+                               ('compare', ['active-only', 'all-models'])]:
+        for mode in ('terminal', 'details'):
             result = subprocess.run([sys.executable, '-c', 'from analytics.reporting import app; app()',
-                                     command, str(output / 'evidence.csv'), *arguments, *(['--format', format] if command == 'compare' else [])],
+                                     command, str(output / 'evidence.csv'), *arguments,
+                                     *(['--details'] if mode == 'details' else [])],
                                     check=True, capture_output=True, text=True)
             assert result.stderr == ''
-            destination = output / f'{command}.{format}'
+            destination = output / f'{command}.{mode}'
             if verify_saved:
                 assert destination.read_text() == result.stdout
             else:
                 destination.write_text(result.stdout)
-            if format == 'csv':
-                rows = list(csv.DictReader(io.StringIO(result.stdout)))
-                assert [(r['model'], r['left_rank'], r['right_rank'], r['stationary_change_pp']) for r in rows] == [
-                    ('X', '1', '1', '0.000000'), ('Y', '2', '2', '0.000000'), ('Z', '', '', '')]
-                assert rows[0]['left_stationary_acceptability_pct'] == rows[0]['right_stationary_acceptability_pct'] == '80.000000'
-                assert rows[1]['left_stationary_acceptability_pct'] == rows[1]['right_stationary_acceptability_pct'] == '60.000000'
-                assert rows[2]['exclusion_reasons'] == 'right: absent'
+            if command == 'compare':
+                assert 'X | occupied | 1 | 1 | =' in result.stdout
+                assert 'Y | evening | 2 | 2 | =' in result.stdout
+                assert 'all-models: absent' in result.stdout
+                if mode == 'details':
+                    assert 'stationary_change_pp: 0.000000' in result.stdout
             else:
-                if command == 'view':
+                assert 'Global ranks' in result.stdout
+                if mode == 'details':
                     for model, condition, rank in [('Z', 'occupied', '1'), ('X', 'occupied', '2'), ('Y', 'evening', '3')]:
                         assert (f'model: {model}\ncondition: {condition}\nvariant: active-only\nrank: {rank}'
                                 in result.stdout)
-                    assert 'Global ranks' in result.stdout
+            if mode == 'details':
                 assert '80.000000' in result.stdout and '60.000000' in result.stdout
     print('PASS: variant grid and shared-population comparison' + (' unchanged offline' if verify_saved else ''))
 

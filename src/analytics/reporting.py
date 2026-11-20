@@ -173,12 +173,11 @@ def comparison(rows: list[Evidence], left: str, right: str) -> list[dict[str, st
 
 
 @app.command()
-def compare(input: Path, left: Annotated[str, typer.Option()], right: Annotated[str, typer.Option()],
-            format: Annotated[str, typer.Option()] = 'terminal') -> None:
-    """Compare shared-population ranks; stationary changes are percentage points."""
+def compare(input: Path, before: str, after: str,
+            details: Annotated[bool, typer.Option()] = False) -> None:
+    """Compare INPUT BEFORE AFTER. Use --details for scores and evidence."""
+    left, right = before, after
     try:
-        if format not in ('terminal', 'csv'):
-            raise ValueError('Format must be terminal or csv')
         if left == right:
             raise ValueError('Select two distinct variants')
         rows = read_evidence(input)
@@ -190,16 +189,37 @@ def compare(input: Path, left: Annotated[str, typer.Option()], right: Annotated[
     except (OSError, UnicodeError, csv.Error, ValueError) as error:
         typer.echo(f'Error: {error}', err=True)
         raise typer.Exit(1) from error
-    if format == 'csv':
-        output = io.StringIO(newline='')
-        writer = csv.DictWriter(output, fieldnames=COMPARISON_FIELDS)
-        writer.writeheader()
-        writer.writerows(result)
-        typer.echo(output.getvalue(), nl=False)
-    else:
-        typer.echo('Shared-population ranks; stationary_change_pp is right minus left in percentage points.')
-        for row in result:
-            typer.echo('\n'.join(f'{field}: {value}' for field, value in row.items()))
-            typer.echo()
-    if not any(row['comparison_status'] == 'compared' for row in result):
-        typer.echo('No common rankable combinations. No comparison ranks or changes are available.', err=format == 'csv')
+    typer.echo(f'BEFORE: {before}\nAFTER: {after}')
+    typer.echo('BEFORE and AFTER indicate direction, not observation chronology.')
+    typer.echo('Shared-population ranks: combinations rankable in both variants.')
+    typer.echo('Model | Condition | BEFORE rank | AFTER rank | Movement')
+    included = sorted((r for r in result if r['comparison_status'] == 'compared'),
+                      key=lambda r: (int(r['right_rank']), r['model'], r['condition']))
+    for row in included:
+        change = int(row['rank_change'])
+        movement = f'↑ {-change}' if change < 0 else f'↓ {change}' if change else '='
+        typer.echo(f"{row['model']} | {row['condition']} | {row['left_rank']} | {row['right_rank']} | {movement}")
+        for side, variant in (('left', before), ('right', after)):
+            if row[f'{side}_reasons']:
+                typer.echo(f"  {variant}: {row[f'{side}_reasons']}")
+    typer.echo('↑ places gained; ↓ places lost; = unchanged. Movement uses competition ranks.')
+    if not included:
+        typer.echo('No common rankable combinations. No comparison ranks or changes are available.')
+    excluded = [r for r in result if r['comparison_status'] == 'excluded']
+    if excluded:
+        typer.echo('Excluded combinations:')
+    for row in excluded:
+        typer.echo(f"{row['model']} | {row['condition']}")
+        for side, variant in (('left', before), ('right', after)):
+            if row[f'{side}_reasons']:
+                typer.echo(f"  {variant}: {row[f'{side}_reasons']}")
+    if details:
+        typer.echo('Details: stationary_change_pp is AFTER minus BEFORE in percentage points.')
+        for row in [*included, *excluded]:
+            typer.echo(f"model: {row['model']}\ncondition: {row['condition']}")
+            for side, label, variant in (('left', 'BEFORE', before), ('right', 'AFTER', after)):
+                typer.echo(f'{label} variant: {variant}')
+                for field in SIDE_FIELDS:
+                    value = row[f'{side}_{field}'] or ('none' if field == 'reasons' else 'unavailable')
+                    typer.echo(f'  {field}: {value}')
+            typer.echo('stationary_change_pp: ' + (row['stationary_change_pp'] or 'unavailable'))
