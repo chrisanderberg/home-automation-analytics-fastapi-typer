@@ -2,6 +2,11 @@
 import csv
 import io
 import re
+
+from rich import box
+from rich.console import Console
+from rich.table import Table
+from rich.text import Text
 from dataclasses import dataclass
 from fractions import Fraction
 from pathlib import Path
@@ -192,13 +197,18 @@ def compare(input: Path, before: str, after: str,
     typer.echo(f'BEFORE: {before}\nAFTER: {after}')
     typer.echo('BEFORE and AFTER indicate direction, not observation chronology.')
     typer.echo('Shared-population ranks: combinations rankable in both variants.')
-    typer.echo('Model | Condition | BEFORE rank | AFTER rank | Movement')
+    console = Console(highlight=False, force_terminal=False)
+    table = Table(box=box.ASCII, show_edge=False, header_style='')
+    for label in ('Model', 'Condition', 'BEFORE rank', 'AFTER rank', 'Movement'):
+        table.add_column(label, overflow='fold')
     included = sorted((r for r in result if r['comparison_status'] == 'compared'),
                       key=lambda r: (int(r['right_rank']), r['model'], r['condition']))
     for row in included:
         change = int(row['rank_change'])
         movement = f'↑ {-change}' if change < 0 else f'↓ {change}' if change else '='
-        typer.echo(f"{row['model']} | {row['condition']} | {row['left_rank']} | {row['right_rank']} | {movement}")
+        table.add_row(Text(row['model']), Text(row['condition']), row['left_rank'], row['right_rank'], movement)
+    console.print(table)
+    for row in included:
         for side, variant in (('left', before), ('right', after)):
             if row[f'{side}_reasons']:
                 typer.echo(f"  {variant}: {row[f'{side}_reasons']}")

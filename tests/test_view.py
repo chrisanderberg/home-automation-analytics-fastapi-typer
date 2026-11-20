@@ -14,7 +14,9 @@ def test_global_grid(tmp_path: Path) -> None:
     assert result.exit_code == 0
     assert 'all rankable model-condition combinations' in result.stdout
     assert 'A' in result.stdout and 'B' in result.stdout
-    assert '3' in result.stdout and '—' in result.stdout
+    cells = [[cell.strip() for cell in line.split('│')[1:-1]]
+             for line in result.stdout.splitlines() if line.startswith('│')]
+    assert cells == [['A', '1', '—'], ['B', '3', '1']]
     assert '75.000000' not in result.stdout
     assert '\x1b' not in result.stdout
     source.write_text(HEADER + ''.join(reversed(lines)))
@@ -46,5 +48,16 @@ def test_narrow_grid_preserves_long_identifiers(tmp_path: Path) -> None:
     result = CliRunner().invoke(app, ['view', str(source), 'v'], env={'COLUMNS': '40'})
     assert result.exit_code == 0
     assert result.stdout.count('Model') == 3
-    assert 'abc' in result.stdout and 'xyz' in result.stdout
+    model_fragments = [line.split('│')[1].strip() for line in result.stdout.splitlines()
+                       if line.startswith('│')]
+    assert ''.join(model_fragments) == model * 3
     assert '…' not in result.stdout
+
+
+def test_redirect_ignores_force_color(tmp_path: Path) -> None:
+    source = tmp_path / 'data.csv'
+    source.write_text(HEADER + 'A,c,v,1,1,1,1\n')
+    result = CliRunner().invoke(app, ['view', str(source), 'v'],
+                                env={'FORCE_COLOR': '1', 'TERM': 'xterm-256color'}, color=True)
+    assert result.exit_code == 0
+    assert '\x1b' not in result.stdout

@@ -1,5 +1,6 @@
 """Seed and verify a small operator workflow using only HTTP and CLI boundaries."""
 import argparse
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -72,8 +73,9 @@ def reports(output: Path, verify_saved: bool = False) -> None:
             else:
                 destination.write_text(result.stdout)
             if command == 'compare':
-                assert 'X | occupied | 1 | 1 | =' in result.stdout
-                assert 'Y | evening | 2 | 2 | =' in result.stdout
+                comparison_text = re.sub(r' +\| +', ' | ', result.stdout)
+                assert 'X | occupied | 1 | 1 | =' in comparison_text
+                assert 'Y | evening | 2 | 2 | =' in comparison_text
                 assert 'all-models: absent' in result.stdout
                 if mode == 'details':
                     assert 'stationary_change_pp: 0.000000' in result.stdout

@@ -83,7 +83,7 @@ acceptability is 50% for all three. This distinction is intentional.
 For comparison, X has rank 1 on both sides and Y has rank 2 on both sides.
 Their rank and percentage-point changes are zero. Z is excluded as absent on
 the right, with no comparison ranks or changes. The terminal explains that
-these ranks use the shared population. CSV should contain the same information.
+these ranks use the shared population. The details option should show the supporting scores and evidence.
 
 Try an invalid selection:
 

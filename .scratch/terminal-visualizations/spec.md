@@ -81,20 +81,20 @@ Label unavailable values clearly. Keep details associated with their model, cond
 
 ## Acceptance criteria
 
-- [ ] The two basic commands produce their respective visualizations without extra options.
-- [ ] Old command forms and calculated CSV output are removed from the CLI and current usage documentation.
-- [ ] A multi-model, multi-condition fixture produces a grid whose cells contain global ranks, including ties.
-- [ ] An absent cell, an observed unrankable cell, and a ranked one-direction-only cell are visually distinct and explained.
-- [ ] Default output is compact and omits routine scores and raw counters, while retaining warnings and exclusion reasons.
-- [ ] `--details` follows the visualization with the relevant scores, counters, differences, and explanations.
-- [ ] Comparison rows follow AFTER rank order and show correct upward, downward, and unchanged movement.
-- [ ] Comparison ranks use only the shared rankable population. A combination absent from one variant is excluded with an explanation, rather than shifting the remaining combinations' ranks.
-- [ ] Tied ranks and tiny score differences preserve existing exact analytical behavior.
-- [ ] Color reinforces rank but is unnecessary to interpret any result. Redirected output contains no color escapes.
-- [ ] Narrow-terminal grids split into condition groups with repeated model labels; long identifiers remain complete and readable.
-- [ ] Both commands work offline and retain clear empty-data and invalid-input behavior.
-- [ ] Help, README examples, manual-testing instructions, and operator validation scripts use the new commands.
-- [ ] Manual inspection confirms that both visualizations are easy to scan with and without color.
+- [x] The two basic commands produce their respective visualizations without extra options.
+- [x] Old command forms and calculated CSV output are removed from the CLI and current usage documentation.
+- [x] A multi-model, multi-condition fixture produces a grid whose cells contain global ranks, including ties.
+- [x] An absent cell, an observed unrankable cell, and a ranked one-direction-only cell are visually distinct and explained.
+- [x] Default output is compact and omits routine scores and raw counters, while retaining warnings and exclusion reasons.
+- [x] `--details` follows the visualization with the relevant scores, counters, differences, and explanations.
+- [x] Comparison rows follow AFTER rank order and show correct upward, downward, and unchanged movement.
+- [x] Comparison ranks use only the shared rankable population. A combination absent from one variant is excluded with an explanation, rather than shifting the remaining combinations' ranks.
+- [x] Tied ranks and tiny score differences preserve existing exact analytical behavior.
+- [x] Color reinforces rank but is unnecessary to interpret any result. Redirected output contains no color escapes.
+- [x] Narrow-terminal grids split into condition groups with repeated model labels; long identifiers remain complete and readable.
+- [x] Both commands work offline and retain clear empty-data and invalid-input behavior.
+- [x] Help, README examples, manual-testing instructions, and operator validation scripts use the new commands.
+- [x] Manual inspection confirms that both visualizations are easy to scan with and without color.
 
 ## Validation approach
 
@@ -115,3 +115,11 @@ Choose the rendering library, exact border characters, warning marker, color pal
 The user confirmed global-rank grids using the existing condition vocabulary; shared-population comparisons ordered by the second variant's rank; explicit movement indicators; optional details; distinct missing and insufficient-evidence markers; and grouped columns for wide grids. The user explicitly chose replacement of the old command interface and removal of calculated CSV output. The final answer to Q11 confirmed removal after its purpose was explained.
 
 This document records the agreed design. Acceptance boxes remain unchecked because implementation has not started. The next workflow step is to decompose this spec into implementation tickets.
+
+### 2026-11-20: Implementation delivered
+
+Both tickets are implemented and merged on `terminal-visualizations`. Acceptance
+criteria were verified with CLI regressions, the real PostgreSQL HTTP workflow,
+disposable Compose restart/offline validation, and terminal inspection. Local
+Standards/Spec reviews and CodeRabbit completed; actionable findings were fixed.
+The integration review record and ticket completion comments contain evidence.

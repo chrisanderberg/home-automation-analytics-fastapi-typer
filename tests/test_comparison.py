@@ -1,3 +1,4 @@
+import re
 import pytest
 from pathlib import Path
 
@@ -12,7 +13,7 @@ def compare(tmp_path: Path, data: str, *options: str) -> tuple[int, str, str]:
     source = tmp_path / 'evidence.csv'
     source.write_text(data)
     result = CliRunner().invoke(app, ['compare', str(source), 'L', 'R', *options])
-    return result.exit_code, result.stdout, result.stderr
+    return result.exit_code, re.sub(r' +\| +', ' | ', result.stdout), result.stderr
 
 
 def test_shared_movement_and_ties(tmp_path: Path) -> None:
@@ -54,7 +55,8 @@ def test_exact_scores_warnings_and_long_identifiers(tmp_path: Path) -> None:
                      'B,c,R,1,1,1000000000000,1000000000000\n')
     code, output, error = compare(tmp_path, data)
     assert (code, error) == (0, '')
-    assert f'{name} | c | 1 | 1 | =' in output
+    assert name in ''.join(line.split('|')[0].strip() for line in output.splitlines())
+    assert '…' not in output
     assert 'A | c | 3 | 2 | ↑ 1' in output
     assert 'B | c | 2 | 3 | ↓ 1' in output
     assert 'only one transition direction observed' in output
@@ -100,7 +102,7 @@ def test_offline_and_color_independence(tmp_path: Path, monkeypatch: 'pytest.Mon
     assert 'Other' not in output
     source = tmp_path / 'evidence.csv'
     colored = CliRunner().invoke(app, ['compare', str(source), 'L', 'R'], color=True)
-    assert colored.stdout == output
+    assert re.sub(r' +\| +', ' | ', colored.stdout) == output
 
 
 def test_counter_validation_and_variant_selection(tmp_path: Path) -> None:
@@ -114,3 +116,15 @@ def test_counter_validation_and_variant_selection(tmp_path: Path) -> None:
     for before, after in (('L', 'L'), ('unknown', 'R'), ('L', 'unknown')):
         result = CliRunner().invoke(app, ['compare', str(tmp_path / 'evidence.csv'), before, after])
         assert result.exit_code != 0 and result.stdout == ''
+
+
+def test_comparison_columns_align(tmp_path: Path) -> None:
+    data = HEADER + ('short,c,L,1,1,1,3\nshort,c,R,1,1,1,3\n'
+                     'longer-model,c,L,1,1,1,1\nlonger-model,c,R,1,1,1,1\n')
+    compare(tmp_path, data)
+    result = CliRunner().invoke(app, ['compare', str(tmp_path / 'evidence.csv'), 'L', 'R'])
+    output = result.stdout
+    assert result.exit_code == 0
+    rows = [line for line in output.splitlines() if 'short' in line or 'longer-model' in line]
+    assert len(rows) == 2
+    assert [i for i, char in enumerate(rows[0]) if char == '|'] == [i for i, char in enumerate(rows[1]) if char == '|']
