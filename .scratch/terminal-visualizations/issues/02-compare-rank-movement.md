@@ -8,19 +8,19 @@
 
 ## Acceptance criteria
 
-- [ ] The compare command accepts the input CSV, BEFORE variant, and AFTER variant as positional arguments and produces the comparison list without extra options. Identify both variants and explain that BEFORE and AFTER indicate comparison direction, not observation chronology.
-- [ ] Recompute both rankings over only the model-condition combinations rankable in both variants and label the shared population. Preserve existing exact stationary calculations and competition ranks.
-- [ ] Show model, condition, BEFORE rank, AFTER rank, and movement. Order rows by AFTER rank, best first, with ties ordered by model then condition identifier.
-- [ ] Display an upward arrow and places gained when the rank number decreases, a downward arrow and places lost when it increases, and an equals sign when unchanged. Calculate movement from competition ranks rather than row positions.
-- [ ] List excluded combinations separately with the relevant variant and all applicable absence or unrankability reasons. Keep one-direction-only warnings visible for included combinations.
-- [ ] Explain when no common rankable population exists without implying agreement or inventing ranks.
-- [ ] Default output remains compact, omitting routine scores and counters. The details option appends both variants' ranks, stationary and observed acceptability, evidence counters, stationary percentage-point difference, and explanations. Preserve evidence for excluded combinations and label unavailable values clearly.
-- [ ] Indicators and explanations remain understandable without color or connector lines. Redirected output contains no color escapes. Long identifiers remain readable and associated with their values without silent truncation.
-- [ ] Preserve offline operation, the existing seven-column input contract, header-only explanations, and validation of malformed CSV, duplicate combinations, invalid counters, and unavailable variants.
-- [ ] Remove the old left, right, and format options without compatibility aliases or calculated comparison CSV output. Obsolete comparison invocations fail clearly.
-- [ ] Update comparison examples in CLI help, the README, manual-testing instructions, and operator workflows. Export-and-compare checks assert the new terminal results instead of calculated CSV reports, including offline repeatability.
-- [ ] Automated CLI input/output tests cover upward, downward, and unchanged movement; ties; input-order independence; tiny exact score differences; exclusions; warnings; details; and invalid input. Include a case where an extra combination in one variant changes standalone ranks but produces no movement in the shared-population comparison.
-- [ ] Manually inspect representative comparison output with and without color, including long identifiers, and record the result.
+- [x] The compare command accepts the input CSV, BEFORE variant, and AFTER variant as positional arguments and produces the comparison list without extra options. Identify both variants and explain that BEFORE and AFTER indicate comparison direction, not observation chronology.
+- [x] Recompute both rankings over only the model-condition combinations rankable in both variants and label the shared population. Preserve existing exact stationary calculations and competition ranks.
+- [x] Show model, condition, BEFORE rank, AFTER rank, and movement. Order rows by AFTER rank, best first, with ties ordered by model then condition identifier.
+- [x] Display an upward arrow and places gained when the rank number decreases, a downward arrow and places lost when it increases, and an equals sign when unchanged. Calculate movement from competition ranks rather than row positions.
+- [x] List excluded combinations separately with the relevant variant and all applicable absence or unrankability reasons. Keep one-direction-only warnings visible for included combinations.
+- [x] Explain when no common rankable population exists without implying agreement or inventing ranks.
+- [x] Default output remains compact, omitting routine scores and counters. The details option appends both variants' ranks, stationary and observed acceptability, evidence counters, stationary percentage-point difference, and explanations. Preserve evidence for excluded combinations and label unavailable values clearly.
+- [x] Indicators and explanations remain understandable without color or connector lines. Redirected output contains no color escapes. Long identifiers remain readable and associated with their values without silent truncation.
+- [x] Preserve offline operation, the existing seven-column input contract, header-only explanations, and validation of malformed CSV, duplicate combinations, invalid counters, and unavailable variants.
+- [x] Remove the old left, right, and format options without compatibility aliases or calculated comparison CSV output. Obsolete comparison invocations fail clearly.
+- [x] Update comparison examples in CLI help, the README, manual-testing instructions, and operator workflows. Export-and-compare checks assert the new terminal results instead of calculated CSV reports, including offline repeatability.
+- [x] Automated CLI input/output tests cover upward, downward, and unchanged movement; ties; input-order independence; tiny exact score differences; exclusions; warnings; details; and invalid input. Include a case where an extra combination in one variant changes standalone ranks but produces no movement in the shared-population comparison.
+- [x] Manually inspect representative comparison output with and without color, including long identifiers, and record the result.
 
 ## Validation and scope
 
@@ -35,3 +35,29 @@ Once both tickets are delivered, all old reporting commands/options and calculat
 ### 2026-11-20: Approved breakdown
 
 Created from the approved terminal-visualizations spec using to-tickets. Both tickets have no blockers; sequential implementation is recommended because they touch shared CLI and operator-workflow code. Implementation and validation have not started.
+
+### 2026-11-20: Implementation handoff
+
+Implemented on `t3/compare-rank-movement`, based on integration baseline
+`bdd2d2d9622ca405256b599c467b2d40861a59a1`. The implementation commit containing
+this note replaces comparison options with positional variants and compact
+movement output, adds optional details, and updates CLI tests and operator docs.
+Standalone rank behavior and analytical calculations are unchanged.
+
+Checks actually run:
+- Initial movement CLI test failed against the old argument parser, then passed
+  after implementation. Additional regression tests passed against that slice.
+- `uv run pytest tests/test_comparison.py tests/test_reporting.py -q`: 17 passed.
+- `uv run mypy src scripts tests`: strict checking passed.
+- Operator `reports` and saved-output repeatability checks passed using the
+  workflow's exact evidence fixture in a temporary directory.
+- Inspected PTY output with color enabled and disabled, including long model and
+  condition identifiers, movement and details. Text remained complete and values
+  stayed associated with their identifiers. Comparison deliberately uses no color.
+
+The HTTP/real PostgreSQL workflow was not run: `TEST_DATABASE_URL` is unavailable.
+No persistent data was changed. Parent must run that workflow with a test database.
+Local integration review: pending parent review. CodeRabbit: pending parent run.
+Acceptance boxes describe implemented behavior; full workflow verification remains
+pending as noted above. Next action: integrate this commit, run the database
+workflow, and complete the two reviews.

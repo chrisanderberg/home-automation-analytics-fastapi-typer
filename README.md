@@ -118,8 +118,8 @@ Run CLI tests alone with `uv run pytest tests/test_reporting.py`.
 ## Compare evaluation variants
 
 ```sh
-haa-report compare evidence.csv --left active-only --right active-and-inactive
-haa-report compare evidence.csv --left active-only --right active-and-inactive --format csv
+haa-report compare evidence.csv active-only active-and-inactive
+haa-report compare evidence.csv active-only active-and-inactive --details
 ```
 
 Comparison ranks are shared-population ranks: only model-condition combinations
@@ -127,23 +127,16 @@ rankable in both variants participate, and each side is reranked over that same
 population. Standalone `rank` results continue to use the selected variant's
 full rankable population.
 
-`rank_change` is right rank minus left rank. `stationary_change_pp` is right
-stationary percentage minus left stationary percentage, in percentage points.
-Changes are calculated from exact scores before six-decimal formatting.
+Rows follow AFTER rank, then model and condition. ↑ gives places gained, ↓
+gives places lost, and = means unchanged, using competition ranks. BEFORE and
+AFTER indicate comparison direction, not observation chronology.
 
-The output includes the union of both variants. Compared rows come first in
-left-rank/model/condition order; excluded rows follow in identifier order.
-Excluded rows retain available percentages and counters, explain absence or
-unrankability on each side, and leave ranks and changes empty. CSV fields are
-model, condition, left_variant, right_variant; then each side's prefixed ranking
-fields from rank through reasons; then rank_change, stationary_change_pp,
-comparison_status, and exclusion_reasons. Both left_rank and right_rank always
-refer to the shared population.
-
-With no common rankable combinations, terminal output explains why no comparison
-ranks exist. CSV still contains its header and excluded rows, with a diagnostic
-on stderr and a successful exit status. A header-only input has no data rows.
-Identical variant selections and unavailable variants in nonempty files fail.
+Excluded combinations follow separately with variant-specific reasons. Use
+`--details` to append both variants' scores, counters, ranks, warnings, and the
+stationary percentage-point difference, AFTER minus BEFORE. Unavailable values
+are labeled. Redirected output is plain text; identifiers are never truncated.
+With no common rankable population, the report explains why no ranks exist.
+Identical or unavailable variants fail. A header-only file produces an explanation.
 
 No convergence verdict or threshold is applied. Comparing acceptability criteria
 can investigate ranking agreement; comparing observation strategies can examine
