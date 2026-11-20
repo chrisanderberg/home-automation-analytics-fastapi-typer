@@ -149,3 +149,11 @@ No convergence verdict or threshold is applied. Comparing acceptability criteria
 can investigate ranking agreement; comparing observation strategies can examine
 both rankings and stationary percentages. The output provides those measurements
 without deciding whether they have converged.
+
+Comparison details use separate Scores and Evidence tables, with adjacent columns
+named for the two variants. Each metric repeats Model and Condition; the stationary
+pair includes signed Change (pp), AFTER minus BEFORE. Excluded rows retain available
+evidence without comparison ranks or changes. The -- marker means unavailable,
+not zero. Diagnostics below the tables identify model, condition, and variant.
+Identifiers and headers wrap at narrow widths; exact numeric cells remain intact
+and may exceed exceptionally narrow terminals.

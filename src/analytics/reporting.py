@@ -180,7 +180,7 @@ def comparison(rows: list[Evidence], left: str, right: str) -> list[dict[str, st
 @app.command()
 def compare(input: Path, before: str, after: str,
             details: Annotated[bool, typer.Option()] = False) -> None:
-    """Compare INPUT BEFORE AFTER. Use --details for scores and evidence."""
+    """Compare INPUT BEFORE AFTER. Use --details for paired score and evidence tables."""
     left, right = before, after
     try:
         if left == right:
@@ -210,7 +210,7 @@ def compare(input: Path, before: str, after: str,
     console.print(table)
     for row in included:
         for side, variant in (('left', before), ('right', after)):
-            if row[f'{side}_reasons']:
+            if not details and row[f'{side}_reasons']:
                 typer.echo(f"  {variant}: {row[f'{side}_reasons']}")
     typer.echo('↑ places gained; ↓ places lost; = unchanged. Movement uses competition ranks.')
     if not included:
@@ -221,15 +221,9 @@ def compare(input: Path, before: str, after: str,
     for row in excluded:
         typer.echo(f"{row['model']} | {row['condition']}")
         for side, variant in (('left', before), ('right', after)):
-            if row[f'{side}_reasons']:
+            if not details and row[f'{side}_reasons']:
                 typer.echo(f"  {variant}: {row[f'{side}_reasons']}")
     if details:
-        typer.echo('Details: stationary_change_pp is AFTER minus BEFORE in percentage points.')
-        for row in [*included, *excluded]:
-            typer.echo(f"model: {row['model']}\ncondition: {row['condition']}")
-            for side, label, variant in (('left', 'BEFORE', before), ('right', 'AFTER', after)):
-                typer.echo(f'{label} variant: {variant}')
-                for field in SIDE_FIELDS:
-                    value = row[f'{side}_{field}'] or ('none' if field == 'reasons' else 'unavailable')
-                    typer.echo(f'  {field}: {value}')
-            typer.echo('stationary_change_pp: ' + (row['stationary_change_pp'] or 'unavailable'))
+        from analytics.comparison_rendering import render_comparison_details
+
+        render_comparison_details(included, excluded, before, after, console.width)

@@ -42,11 +42,13 @@ def test_shared_population_details_and_exclusions(tmp_path: Path) -> None:
         [cell.strip() for cell in line.split('│')[1:-1]]
         for line in standalone.stdout.split('Details', 1)[1].splitlines()
         if line.startswith('│')]
-    for value in ('R: absent', 'zero acceptable holding duration', 'zero unacceptable holding duration',
-                  'no user-initiated transitions', 'stationary_acceptability_pct: 80.000000',
-                  'observed_acceptability_pct: 50.000000', 'rank: unavailable',
-                  'acceptable_holding_ms: 0', 'stationary_change_pp: 0.000000'):
+    for value in ('extra / c / R: absent', 'zero acceptable holding duration',
+                  'zero unacceptable holding duration', 'no user-initiated transitions',
+                  'A | c | 80.000000 | 80.000000 | +0.000000',
+                  'missing | c | -- | 50.000000 | --',
+                  'missing | c | 0 | 1'):
         assert value in output
+
 
 
 def test_exact_scores_warnings_and_long_identifiers(tmp_path: Path) -> None:
@@ -82,12 +84,14 @@ def test_details_preserve_both_sides_and_signed_difference(tmp_path: Path) -> No
                      'absent,c,R,10,20,1,2\nzero,c,L,100,100,2,0\nzero,c,R,100,100,0,2\n')
     code, output, error = compare(tmp_path, data, '--details')
     assert (code, error) == (0, '')
-    for value in ('stationary_change_pp: -25.250000', 'stationary_change_pp: 25.250000',
-                  'stationary_change_pp: 100.000000', 'observed_acceptability_pct: 33.333333',
-                  'acceptable_holding_ms: 10', 'unacceptable_holding_ms: 20',
-                  'acceptable_to_unacceptable_transitions: 99',
-                  'unacceptable_to_acceptable_transitions: 301', 'status: absent'):
+    for value in ('A | c | 75.250000 | 50.000000 | -25.250000',
+                  'B | c | 50.000000 | 75.250000 | +25.250000',
+                  'zero | c | 0.000000 | 100.000000 | +100.000000',
+                  'absent | c | -- | 33.333333', 'absent | c | -- | 10',
+                  'absent | c | -- | 20', 'A | c | 99 | 1',
+                  'A | c | 301 | 1', 'absent / c / L: absent'):
         assert value in output
+
 
 
 def test_offline_and_color_independence(tmp_path: Path, monkeypatch: 'pytest.MonkeyPatch') -> None:
@@ -131,3 +135,44 @@ def test_comparison_columns_align(tmp_path: Path) -> None:
     rows = [line for line in output.splitlines() if 'short' in line or 'longer-model' in line]
     assert len(rows) == 2
     assert [i for i, char in enumerate(rows[0]) if char == '|'] == [i for i, char in enumerate(rows[1]) if char == '|']
+
+
+def test_detail_stationary_pairs(tmp_path: Path) -> None:
+    data = HEADER + 'A,c,L,1,1,1,3\nA,c,R,1,1,1,1\n'
+    code, output, error = compare(tmp_path, data, '--details')
+    assert (code, error) == (0, '')
+    assert 'Stationary acceptability (%)' in output
+    assert 'A | c | 75.000000 | 50.000000 | -25.000000' in output
+    assert 'Change (pp)' in output
+
+
+def test_narrow_details_keep_numeric_pairs_and_plain_output(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv('COLUMNS', '48')
+    monkeypatch.setenv('FORCE_COLOR', '1')
+    monkeypatch.setenv('CLICOLOR_FORCE', '1')
+    data = HEADER + ('A,c,L,9223372036854775807,1,1,1\n'
+                     'A,c,R,9223372036854775806,1,1,1\n')
+    code, output, error = compare(tmp_path, data, '--details')
+    assert (code, error) == (0, '')
+    evidence = output.split('Evidence\n')[1].split('Diagnostics')[0]
+    assert 'A | c | 9223372036854775807 | 9223372036854775806' in evidence
+    assert evidence.count('A | c |') == 4
+    assert '\x1b' not in output
+    assert compare(tmp_path, data, '--details')[1] == output
+
+
+def test_detail_wrapping_preserves_identifier_associations(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv('COLUMNS', '48')
+    model, condition = 'long-model-' * 8, 'long-condition-' * 6
+    data = HEADER + f'{model},{condition},L,1,1,0,1\n{model},{condition},R,1,1,0,1\n'
+    code, output, error = compare(tmp_path, data, '--details')
+    assert (code, error) == (0, '')
+    rank = output.split('Scores\nRank\n')[1].split('Stationary')[0]
+    body = rank.split('\n', 2)[-1]
+    lines = [line.split('|') for line in body.splitlines() if '|' in line]
+    assert ''.join(line[0].strip() for line in lines) == model
+    assert ''.join(line[1].strip() for line in lines) == condition
+    assert lines[0][2].strip() == '1' and lines[0][3].strip() == '1'
+    diagnostics = output.split('Diagnostics\n')[1]
+    assert f'{model} / {condition} / L:' in diagnostics
+    assert f'{model} / {condition} / R:' in diagnostics
