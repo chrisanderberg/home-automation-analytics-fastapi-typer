@@ -173,3 +173,21 @@ def test_detail_wrapping_preserves_identifier_associations(tmp_path: Path, monke
     diagnostics = output.split('Diagnostics\n')[1]
     assert f'{model} / {condition} / L:' in diagnostics
     assert f'{model} / {condition} / R:' in diagnostics
+
+
+def test_long_variant_headers_stay_with_their_values(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv('COLUMNS', '48')
+    before = 'active-only-measurement-definition'
+    after = 'all-models-measurement-definition'
+    source = tmp_path / 'evidence.csv'
+    source.write_text(HEADER + f'A,c,{before},100,100,1,3\nA,c,{after},100,100,1,1\n')
+    result = CliRunner().invoke(app, ['compare', str(source), before, after, '--details'])
+    assert result.exit_code == 0
+    stationary = result.stdout.split('Stationary acceptability (%)\n')[1].split('Observed acceptability')[0]
+    heading, body = stationary.split('-+-', 1)
+    header_rows = [line.split('|') for line in heading.splitlines() if '|' in line]
+    assert ''.join(row[2].strip() for row in header_rows) == before
+    assert ''.join(row[3].strip() for row in header_rows) == after
+    assert ''.join(row[4].strip() for row in header_rows) == 'Change (pp)'
+    values = next(line.split('|') for line in body.splitlines() if '|' in line)
+    assert [value.strip() for value in values] == ['A', 'c', '75.000000', '50.000000', '-25.000000']

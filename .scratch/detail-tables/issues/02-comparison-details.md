@@ -18,7 +18,7 @@
 - [x] On narrow terminals, split between metric groups, repeating model and condition. Keep each variant pair together and keep the stationary score pair with its change column. Wrap full identifiers and headings without silent truncation and preserve complete numeric values.
 - [x] Preserve deterministic output, exact counters, existing precision, ties, empty/shared-population explanations, input validation, and offline operation. Redirected output contains no color escapes even under color-forcing environment settings.
 - [x] Update help, current usage documentation, manual-testing instructions, and comparison operator-workflow assertions. Preserve the currently implemented standalone view behavior.
-- [ ] CLI tests verify paired row/column associations, positive/negative/zero score changes, ties, exclusions, absent and unrankable sides, warnings, long identifiers, large counters, narrow grouping, and plain redirection. Adapt export/report and offline repeatability checks.
+- [x] CLI tests verify paired row/column associations, positive/negative/zero score changes, ties, exclusions, absent and unrankable sides, warnings, long identifiers, large counters, narrow grouping, and plain redirection. Adapt export/report and offline repeatability checks.
 - [x] Inspect actual terminal output at ordinary and narrow widths and record whether variant comparisons and associated diagnostics are readable.
 
 ## Validation and scope
@@ -65,3 +65,16 @@ integration/review verification.
 Final focused verification: 25 CLI tests passed; strict mypy passed. The broad
 CLI coverage checkbox remains open for a dedicated long-variant header association
 test and parent export/report integration verification.
+
+
+### Integration merge verification
+
+Merged implementation commit 2cc8b3092e199357460a2e3f2c0772e4e188f65e into
+integration with merge commit 4f26df5c4bb8d7cba0b2fab32348346d8026e50d.
+Added a public CLI test reconstructing both wrapped long variant headings and
+asserting each remains associated with its distinct stationary score and change.
+The test passed without an implementation change. The comparison suite passed
+12 tests, the full suite passed 66 tests against isolated real PostgreSQL,
+and strict mypy passed for 23 source files. This closes the earlier header and
+HTTP/export/report verification gaps. The test database seam uses TEST_DATABASE_URL.
+Compose verification, local review, and CodeRabbit remain pending parent execution.
