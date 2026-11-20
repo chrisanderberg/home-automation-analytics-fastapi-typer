@@ -2,6 +2,8 @@
 
 Status: ready-for-agent
 
+The [terminal visualizations spec](../terminal-visualizations/spec.md) supersedes this document's CLI command syntax and report presentation requirements, including calculated report CSV output. Its compact terminal views preserve the analytical rules below.
+
 ## Problem Statement
 
 A home-automation operator needs to compare model-condition performance using evidence of user preferences. Observed acceptable holding time alone does not capture user-correction dynamics, and earlier schedule-focused iterations introduced clocks, quarterly partitions, and operational work that do not serve the current comparison task. The operator also needs to inspect whether rankings remain similar across measurement definitions and observation strategies without mixing evidence from different controls.
