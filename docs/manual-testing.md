@@ -70,13 +70,14 @@ GET the conditions and variants too. Open
 
 ```sh
 uv run haa-report --help
-uv run haa-report rank workflow-output/evidence.csv --variant active-only
-uv run haa-report rank workflow-output/evidence.csv --variant active-only --format csv
+uv run haa-report view workflow-output/evidence.csv active-only
+uv run haa-report view workflow-output/evidence.csv active-only --details
 uv run haa-report compare workflow-output/evidence.csv --left active-only --right all-models
 uv run haa-report compare workflow-output/evidence.csv --left active-only --right all-models --format csv
 ```
 
-For ranking, expect Z first at 90%, X second at 80%, Y third at 60%. Observed
+The grid shows Z ranked 1, X ranked 2, Y ranked 3. With --details, expect
+90%, 80%, and 60% stationary acceptability respectively. Observed
 acceptability is 50% for all three. This distinction is intentional.
 
 For comparison, X has rank 1 on both sides and Y has rank 2 on both sides.
@@ -87,7 +88,7 @@ these ranks use the shared population. CSV should contain the same information.
 Try an invalid selection:
 
 ```sh
-uv run haa-report rank workflow-output/evidence.csv --variant does-not-exist
+uv run haa-report view workflow-output/evidence.csv does-not-exist
 echo $?
 ```
 
@@ -124,7 +125,7 @@ return 409, and all evidence must remain present.
 Save baseline report files:
 
 ```sh
-uv run haa-report rank workflow-output/evidence.csv --variant active-only --format csv > workflow-output/manual-rank-before.csv
+uv run haa-report view workflow-output/evidence.csv active-only --details > workflow-output/manual-view-before.txt
 uv run haa-report compare workflow-output/evidence.csv --left active-only --right all-models --format csv > workflow-output/manual-compare-before.csv
 docker compose stop
 curl --max-time 3 http://127.0.0.1:8000/controls
@@ -133,9 +134,9 @@ curl --max-time 3 http://127.0.0.1:8000/controls
 Expect the curl request to fail because the service is stopped. Now run:
 
 ```sh
-uv run haa-report rank workflow-output/evidence.csv --variant active-only --format csv > workflow-output/manual-rank-offline.csv
+uv run haa-report view workflow-output/evidence.csv active-only --details > workflow-output/manual-view-offline.txt
 uv run haa-report compare workflow-output/evidence.csv --left active-only --right all-models --format csv > workflow-output/manual-compare-offline.csv
-diff -u workflow-output/manual-rank-before.csv workflow-output/manual-rank-offline.csv
+diff -u workflow-output/manual-view-before.txt workflow-output/manual-view-offline.txt
 diff -u workflow-output/manual-compare-before.csv workflow-output/manual-compare-offline.csv
 docker compose up --wait --wait-timeout 180
 curl --fail http://127.0.0.1:8000/controls/demo-living-room/data.csv -o workflow-output/manual-after-restart.csv

@@ -1,5 +1,3 @@
-import csv
-import io
 from pathlib import Path
 import pytest
 
@@ -14,18 +12,28 @@ REPORT_HEADER = ['model', 'condition', 'variant', 'rank', 'stationary_acceptabil
                  'status', 'reasons']
 
 
+def detail_rows(output: str) -> list[dict[str, str]]:
+    if 'Details\n' not in output:
+        return []
+    records = []
+    for block in output.split('Details\n', 1)[1].strip().split('\n\n'):
+        record = dict(line.split(': ', 1) for line in block.splitlines())
+        records.append({key: '' if value == 'unavailable' else value for key, value in record.items()})
+    return records
+
+
 def run_report(tmp_path: Path, data: str, *options: str) -> tuple[int, str, str]:
     source = tmp_path / 'evidence.csv'
     source.write_text(data)
-    result = CliRunner().invoke(app, ['rank', str(source), '--variant', 'v', *options])
+    result = CliRunner().invoke(app, ['view', str(source), 'v', '--details', *options], env={'COLUMNS': '240'})
     return result.exit_code, result.stdout, result.stderr
 
 
 def test_stationary_ranking_differs_from_observed(tmp_path: Path) -> None:
-    code, output, error = run_report(tmp_path, HEADER + 'X,c,v,900000,100000,9,1\nY,c,v,100000,100000,1,3\n', '--format', 'csv')
+    code, output, error = run_report(tmp_path, HEADER + 'X,c,v,900000,100000,9,1\nY,c,v,100000,100000,1,3\n')
     assert (code, error) == (0, '')
-    reader = csv.DictReader(io.StringIO(output))
-    assert reader.fieldnames == REPORT_HEADER
+    reader = detail_rows(output)
+    assert reader
     assert list(reader) == [
         dict(zip(REPORT_HEADER, ['Y', 'c', 'v', '1', '75.000000', '50.000000', '100000', '100000', '1', '3', 'ranked', ''])),
         dict(zip(REPORT_HEADER, ['X', 'c', 'v', '2', '50.000000', '90.000000', '900000', '100000', '9', '1', 'ranked', ''])),
@@ -36,9 +44,9 @@ def test_unranked_and_one_direction_evidence(tmp_path: Path) -> None:
     data = HEADER + ('missing,c,v,0,0,0,0\nno-transitions,c,v,100,100,0,0\n'
                      'no-unacceptable,c,v,100,0,1,0\nno-acceptable,c,v,0,100,0,1\n'
                      'zero,c,v,100,100,2,0\nperfect,c,v,100,100,0,2\n')
-    code, output, error = run_report(tmp_path, data, '--format', 'csv')
+    code, output, error = run_report(tmp_path, data)
     assert (code, error) == (0, '')
-    rows = list(csv.DictReader(io.StringIO(output)))
+    rows = detail_rows(output)
     assert [row['model'] for row in rows] == ['perfect', 'zero', 'missing', 'no-acceptable', 'no-transitions', 'no-unacceptable']
     assert [(row['rank'], row['stationary_acceptability_pct'], row['status']) for row in rows[:2]] == [
         ('1', '100.000000', 'one_direction_only'), ('2', '0.000000', 'one_direction_only')]
@@ -53,35 +61,35 @@ def test_unranked_and_one_direction_evidence(tmp_path: Path) -> None:
 
 def test_exact_competition_ties_and_shuffled_input(tmp_path: Path) -> None:
     lines = ['Z,c,v,100,100,1,1\n', 'B,c,v,100,100,2,6\n', 'A,c,v,100,100,1,3\n']
-    code, output, error = run_report(tmp_path, HEADER + ''.join(lines), '--format', 'csv')
+    code, output, error = run_report(tmp_path, HEADER + ''.join(lines))
     assert (code, error) == (0, '')
-    rows = list(csv.DictReader(io.StringIO(output)))
+    rows = detail_rows(output)
     assert [(row['model'], row['rank'], row['stationary_acceptability_pct']) for row in rows] == [
         ('A', '1', '75.000000'), ('B', '1', '75.000000'), ('Z', '3', '50.000000')]
-    assert run_report(tmp_path, HEADER + ''.join(reversed(lines)), '--format', 'csv')[1] == output
+    assert run_report(tmp_path, HEADER + ''.join(reversed(lines)))[1] == output
 
 
 def test_rounding_does_not_merge_scores_or_overflow(tmp_path: Path) -> None:
     code, output, error = run_report(tmp_path, HEADER + (
         'A,c,v,9223372036854775807,9223372036854775807,1000000000000,1000000000000\n'
-        'Z,c,v,9223372036854775807,9223372036854775807,1000000000000,1000000000001\n'), '--format', 'csv')
+        'Z,c,v,9223372036854775807,9223372036854775807,1000000000000,1000000000001\n'))
     assert (code, error) == (0, '')
-    rows = list(csv.DictReader(io.StringIO(output)))
+    rows = detail_rows(output)
     assert [(row['model'], row['rank'], row['stationary_acceptability_pct']) for row in rows] == [
         ('Z', '1', '50.000000'), ('A', '2', '50.000000')]
     assert all(row['acceptable_holding_ms'] == '9223372036854775807' for row in rows)
 
 
 def test_empty_file_and_variant_selection(tmp_path: Path) -> None:
-    assert run_report(tmp_path, HEADER) == (0, 'No observations.\n', '')
-    code, output, error = run_report(tmp_path, HEADER, '--format', 'csv')
+    assert 'No observations.' in run_report(tmp_path, HEADER)[1]
+    code, output, error = run_report(tmp_path, HEADER)
     assert (code, error) == (0, '')
-    assert list(csv.reader(io.StringIO(output))) == [REPORT_HEADER]
-    code, output, error = run_report(tmp_path, HEADER + 'a,c,other,1,1,1,1\n', '--format', 'csv')
+    assert detail_rows(output) == []
+    code, output, error = run_report(tmp_path, HEADER + 'a,c,other,1,1,1,1\n')
     assert code != 0 and output == '' and 'Unavailable variant' in error
-    code, output, error = run_report(tmp_path, HEADER + 'a,c,other,1,1,1,1\nb,c,v,1,1,1,1\n', '--format', 'csv')
+    code, output, error = run_report(tmp_path, HEADER + 'a,c,other,1,1,1,1\nb,c,v,1,1,1,1\n')
     assert code == 0 and error == ''
-    assert [row['model'] for row in csv.DictReader(io.StringIO(output))] == ['b']
+    assert [row['model'] for row in detail_rows(output)] == ['b']
 
 
 def test_terminal_contains_analytical_fields(tmp_path: Path) -> None:
@@ -110,17 +118,17 @@ def test_invalid_input_never_produces_partial_report(tmp_path: Path) -> None:
             counters[index] = counter
             invalid_files.append(HEADER + valid + 'bad,c,other,' + ','.join(counters) + '\n')
     for data in invalid_files:
-        code, output, error = run_report(tmp_path, data, '--format', 'csv')
+        code, output, error = run_report(tmp_path, data)
         assert code != 0, data
         assert output == '', data
         assert 'Error:' in error, data
 
 
 def test_file_and_option_errors_use_stderr(tmp_path: Path) -> None:
-    result = CliRunner().invoke(app, ['rank', str(tmp_path / 'absent.csv'), '--variant', 'v'])
+    result = CliRunner().invoke(app, ['view', str(tmp_path / 'absent.csv'), 'v'])
     assert result.exit_code != 0 and result.stdout == '' and 'Error:' in result.stderr
     code, output, error = run_report(tmp_path, HEADER, '--format', 'json')
-    assert code != 0 and output == '' and 'Format must' in error
+    assert code != 0 and output == '' and 'No such option' in error
 
 
 def test_cli_needs_no_database_or_network(tmp_path: Path, monkeypatch: 'pytest.MonkeyPatch') -> None:
@@ -133,11 +141,11 @@ def test_cli_needs_no_database_or_network(tmp_path: Path, monkeypatch: 'pytest.M
     monkeypatch.delenv('DATABASE_URL', raising=False)
     monkeypatch.delenv('TEST_DATABASE_URL', raising=False)
     monkeypatch.setattr(socket, 'socket', forbid_network)
-    assert run_report(tmp_path, HEADER + 'X,c,v,1,1,1,1\n', '--format', 'csv')[0] == 0
+    assert run_report(tmp_path, HEADER + 'X,c,v,1,1,1,1\n')[0] == 0
 
 
 def test_imported_identifiers_follow_csv_contract(tmp_path: Path) -> None:
-    code, output, error = run_report(tmp_path, HEADER + 'external/model,custom context,v,1,1,1,1\n', '--format', 'csv')
+    code, output, error = run_report(tmp_path, HEADER + 'external/model,custom context,v,1,1,1,1\n')
     assert (code, error) == (0, '')
-    row = list(csv.DictReader(io.StringIO(output)))[0]
+    row = detail_rows(output)[0]
     assert (row['model'], row['condition'], row['rank']) == ('external/model', 'custom context', '1')

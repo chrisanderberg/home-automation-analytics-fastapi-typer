@@ -90,8 +90,8 @@ Install the CLI without service dependencies with `pip install .` in a Python
 the full test suite.
 
 ```sh
-haa-report rank evidence.csv --variant active-only
-haa-report rank evidence.csv --variant active-only --format csv > ranking.csv
+haa-report view evidence.csv active-only
+haa-report view evidence.csv active-only --details > ranking.txt
 ```
 
 The input is one control's saved seven-column evidence CSV. The CLI validates
@@ -108,10 +108,13 @@ Rows missing either holding duration or all transitions remain unranked with
 all applicable reasons. One-direction-only estimates remain ranked at 0% or
 100%, with an explicit evidence limitation.
 
-Report CSV includes model, condition, variant, rank, stationary and observed
-acceptability percentages, all four counters, status, and reasons. Unavailable
-values are empty; multiple reasons are separated by semicolons. The default
-terminal report displays the same fields in one labeled block per combination.
+View shows global ranks in a model-by-condition grid. Green to red indicates
+relative rank only. Missing combinations show —; unrankable observations show ?;
+one-direction estimates show ! with explanations below the grid. Wide grids
+split into condition groups, and long identifiers wrap. Redirected output has no
+color escapes. Use --details for identifiers, scores, counters, and diagnostics;
+unavailable values are labeled explicitly. Calculated CSV output and the old
+rank command are no longer supported for standalone reports.
 
 Run CLI tests alone with `uv run pytest tests/test_reporting.py`.
 
@@ -124,7 +127,7 @@ haa-report compare evidence.csv --left active-only --right active-and-inactive -
 
 Comparison ranks are shared-population ranks: only model-condition combinations
 rankable in both variants participate, and each side is reranked over that same
-population. Standalone `rank` results continue to use the selected variant's
+population. Standalone `view` results continue to use the selected variant's
 full rankable population.
 
 `rank_change` is right rank minus left rank. `stationary_change_pp` is right

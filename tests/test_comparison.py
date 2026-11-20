@@ -38,8 +38,10 @@ def test_reranks_shared_population_without_changing_standalone(tmp_path: Path) -
     assert rows[2]['left_stationary_acceptability_pct'] == '90.000000'
     assert rows[2]['right_status'] == 'absent'
     assert rows[2]['exclusion_reasons'] == 'right: absent'
-    result = CliRunner().invoke(app, ['rank', str(tmp_path / 'evidence.csv'), '--variant', 'L', '--format', 'csv'])
-    assert [(r['model'], r['rank']) for r in csv.DictReader(io.StringIO(result.stdout))] == [('Z', '1'), ('X', '2'), ('Y', '3')]
+    result = CliRunner().invoke(app, ['view', str(tmp_path / 'evidence.csv'), 'L', '--details'])
+    assert 'model: Z\ncondition: c\nvariant: L\nrank: 1' in result.stdout
+    assert 'model: X\ncondition: c\nvariant: L\nrank: 2' in result.stdout
+    assert 'model: Y\ncondition: c\nvariant: L\nrank: 3' in result.stdout
 
 
 def test_signed_changes_and_shared_ties(tmp_path: Path) -> None:
