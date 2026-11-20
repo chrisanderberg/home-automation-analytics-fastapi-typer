@@ -156,3 +156,18 @@ PostgreSQL volume to clean them up if it contains anything you want to retain.
 
 Manual acceptance is complete when each expected result above has been observed.
 Then choose the first real control and plan its measurement integration.
+
+Inspect comparison details at ordinary and narrow widths:
+
+```sh
+COLUMNS=100 uv run haa-report compare workflow-output/evidence.csv active-only all-models --details
+COLUMNS=48 uv run haa-report compare workflow-output/evidence.csv active-only all-models --details
+```
+
+Check each metric's adjacent variant columns: X/occupied has 80.000000 on
+both stationary sides and +0.000000 change; Y/evening has 60.000000 and
++0.000000 change. Evidence durations are 100 ms on each available side.
+Z/occupied retains its left-side evidence; right-side values and comparison
+ranks/change use --. Diagnostics below the tables identify the absent variant.
+At narrow widths, identifiers and headers fold while numeric values stay intact.
+Each metric group repeats Model and Condition.

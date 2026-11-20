@@ -78,7 +78,8 @@ def reports(output: Path, verify_saved: bool = False) -> None:
                 assert 'Y | evening | 2 | 2 | =' in comparison_text
                 assert 'all-models: absent' in result.stdout
                 if mode == 'details':
-                    assert 'stationary_change_pp: 0.000000' in result.stdout
+                    assert 'Change (pp)' in result.stdout
+                    assert 'X | occupied | 80.000000 | 80.000000 | +0.000000' in re.sub(r' +\| +', ' | ', result.stdout)
             else:
                 assert 'Global ranks' in result.stdout
                 if mode == 'details':
