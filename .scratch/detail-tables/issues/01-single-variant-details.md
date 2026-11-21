@@ -63,3 +63,19 @@ CodeRabbit: not run, pending parent. No deployment was touched.
 
 Next action: parent merges this branch and runs the real PostgreSQL/operator workflow
 and Compose checks, then local review and CodeRabbit against the integration diff.
+
+
+### Integrated validation and review fixes, 2026-11-20
+
+Integrated on detail-tables at merge 7ba2a9155521ab45250d3183320303ce363ded1a;
+review fixes and this note are in the containing commit. Full suite: 70 passed
+against isolated real PostgreSQL. Strict mypy: 25 files passed. Disposable Compose,
+offline repeatability, restart persistence and retry protection passed. Local
+Standards review found one maintenance issue and Spec review found two presentation
+issues; all are addressed. See the integration review record for evidence.
+
+This supersedes earlier pending database/Compose and local-review notes. CodeRabbit
+remains pending: the attempted run failed with reauthentication_required before
+reviewing. Run coderabbit auth login --agent, then rerun the scoped review. Checked
+acceptance criteria describe implemented and validated behavior, not a completed
+CodeRabbit review.

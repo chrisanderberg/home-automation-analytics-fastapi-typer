@@ -78,3 +78,19 @@ The test passed without an implementation change. The comparison suite passed
 and strict mypy passed for 23 source files. This closes the earlier header and
 HTTP/export/report verification gaps. The test database seam uses TEST_DATABASE_URL.
 Compose verification, local review, and CodeRabbit remain pending parent execution.
+
+
+### Integrated validation and review fixes, 2026-11-20
+
+Integrated on detail-tables at merge 7ba2a9155521ab45250d3183320303ce363ded1a;
+review fixes and this note are in the containing commit. Full suite: 70 passed
+against isolated real PostgreSQL. Strict mypy: 25 files passed. Disposable Compose,
+offline repeatability, restart persistence and retry protection passed. Local
+Standards review found one maintenance issue and Spec review found two presentation
+issues; all are addressed. See the integration review record for evidence.
+
+This supersedes earlier pending database/Compose and local-review notes. CodeRabbit
+remains pending: the attempted run failed with reauthentication_required before
+reviewing. Run coderabbit auth login --agent, then rerun the scoped review. Checked
+acceptance criteria describe implemented and validated behavior, not a completed
+CodeRabbit review.

@@ -2,63 +2,71 @@
 import textwrap
 
 import typer
+from rich.cells import cell_len
+from rich.console import Console
+from rich.text import Text
 
-SCORES = (
-    ('Rank', 'rank'),
-    ('Stationary acceptability (%)', 'stationary_acceptability_pct'),
-    ('Observed acceptability (%)', 'observed_acceptability_pct'),
-)
-EVIDENCE = (
-    ('Acceptable holding duration (ms)', 'acceptable_holding_ms'),
-    ('Unacceptable holding duration (ms)', 'unacceptable_holding_ms'),
-    ('Acceptable to unacceptable transitions (count)', 'acceptable_to_unacceptable_transitions'),
-    ('Unacceptable to acceptable transitions (count)', 'unacceptable_to_acceptable_transitions'),
-)
+from analytics.detail_metrics import SCORES, EVIDENCE, UNAVAILABLE
 
 
 def render_comparison_details(
     included: list[dict[str, str]], excluded: list[dict[str, str]],
     before: str, after: str, width: int,
 ) -> None:
+    console = Console(force_terminal=False)
     typer.echo('Details: Change (pp) is AFTER minus BEFORE in percentage points.')
-    typer.echo('-- = unavailable: absent evidence or an uncomputable value.')
+    typer.echo(f'{UNAVAILABLE} = unavailable: absent evidence or an uncomputable value.')
     for population, records in (('Shared population', included), ('Excluded combinations', excluded)):
         if not records:
             continue
         typer.echo(population)
         for section, metrics in (('Scores', SCORES), ('Evidence', EVIDENCE)):
             typer.echo(section)
-            # Each metric is an indivisible group, including stationary change.
-            for title, field in metrics:
-                typer.echo(textwrap.fill(title, max(1, width)))
-                headers = ['Model', 'Condition', before, after]
-                stationary = field == 'stationary_acceptability_pct'
-                if stationary:
-                    headers.append('Change (pp)')
+            groups: list[list[tuple[str, str]]] = []
+            for metric in metrics:
+                candidate = (groups[-1] if groups else []) + [metric]
+                # Allow readable, wrapped headings while keeping numeric values whole.
+                needed = 20 + sum(2 * max(12, *(len(r[f'{side}_{field}'] or UNAVAILABLE)
+                                  for r in records for side in ('left', 'right'))) + 6
+                                  + (15 if field == 'stationary_acceptability_pct' else 0)
+                                  for field, _ in candidate)
+                if groups and needed <= width:
+                    groups[-1] = candidate
+                else:
+                    groups.append([metric])
+            for group in groups:
+                headers = ['Model', 'Condition']
+                for field, title in group:
+                    if len(group) == 1:
+                        typer.echo(textwrap.fill(title, max(1, width)))
+                    headers.extend([before if len(group) == 1 else f'{title}\n{before}',
+                                    after if len(group) == 1 else f'{title}\n{after}'])
+                    if field == 'stationary_acceptability_pct':
+                        headers.append('Change (pp)')
                 rows = []
                 for record in records:
-                    values = [record['model'], record['condition'],
-                              record[f'left_{field}'] or '--', record[f'right_{field}'] or '--']
-                    if stationary:
-                        change = record['stationary_change_pp']
-                        values.append(('+' if change and not change.startswith('-') else '') + change if change else '--')
+                    values = [record['model'], record['condition']]
+                    for field, _ in group:
+                        values.extend([record[f'left_{field}'] or UNAVAILABLE, record[f'right_{field}'] or UNAVAILABLE])
+                        if field == 'stationary_acceptability_pct':
+                            change = record['stationary_change_pp']
+                            values.append(('+' if change and not change.startswith('-') else '') + change if change else UNAVAILABLE)
                     rows.append(values)
-                widths = [max(len(row[i]) for row in rows) for i in range(len(headers))]
-                # Numeric columns never wrap. Identifiers fold to the remaining space.
+                widths = [max(cell_len(row[i]) for row in rows) for i in range(len(headers))]
                 for i in range(2, len(headers)):
-                    widths[i] = max(widths[i], min(len(headers[i]), 12))
+                    widths[i] = max(widths[i], min(cell_len(headers[i]), 12))
                 available = max(2, width - sum(widths[2:]) - 3 * (len(headers) - 1))
                 widths[0] = min(max(5, widths[0]), max(1, available // 2))
                 widths[1] = min(max(9, widths[1]), max(1, available - widths[0]))
 
                 def emit(values: list[str], heading: bool = False) -> None:
-                    cells = [textwrap.wrap(value, widths[i], replace_whitespace=False,
-                                           drop_whitespace=False) or ['']
+                    cells = [[line.plain for line in Text(value).wrap(console, widths[i], overflow='fold', no_wrap=False)] or ['']
                              if heading or i < 2 else [value]
                              for i, value in enumerate(values)]
                     for line in range(max(map(len, cells))):
-                        typer.echo(' | '.join((cell[line] if line < len(cell) else '').ljust(widths[i])
-                                              for i, cell in enumerate(cells)).rstrip())
+                        parts = [cell[line] if line < len(cell) else '' for cell in cells]
+                        typer.echo(' | '.join(part + ' ' * max(0, widths[i] - cell_len(part))
+                                             for i, part in enumerate(parts)).rstrip())
 
                 emit(headers, heading=True)
                 typer.echo('-+-'.join('-' * size for size in widths))

@@ -77,18 +77,18 @@ Use a clear unavailable-value marker with a legend. Never substitute zero for mi
 
 ### Acceptance criteria
 
-- [ ] Both commands retain the compact visualization first and show tabular details only when requested.
-- [ ] Scores and evidence appear in separate logical tables with readable labels and explicit units.
-- [ ] Single-variant details preserve every observed combination's available scores, rank, counters, and explanations.
-- [ ] Comparison details use one row per combination with adjacent variant columns for each metric, labeled with the actual variant identifiers.
-- [ ] Stationary comparison scores have a signed percentage-point change column and an AFTER-minus-BEFORE legend.
-- [ ] Included and excluded comparisons preserve their existing population rules, ordering, available evidence, and unavailable values.
-- [ ] Warnings and explanations appear below tables and identify the affected model, condition, and variant.
-- [ ] Narrow output splits between metric groups, repeats identifying columns, and preserves paired variant values together.
-- [ ] Long identifiers and large counters remain complete and associated with their values.
-- [ ] Calculations, ties, precision, actual zero values, offline operation, validation, and no-color redirection behavior remain unchanged.
-- [ ] Help and current usage documentation, including manual-testing instructions, describe the tabular details; operator workflow assertions use the new output.
-- [ ] Automated CLI tests and manual terminal inspection verify values, row/column associations, narrow layouts, and readability for both commands.
+- [x] Both commands retain the compact visualization first and show tabular details only when requested.
+- [x] Scores and evidence appear in separate logical tables with readable labels and explicit units.
+- [x] Single-variant details preserve every observed combination's available scores, rank, counters, and explanations.
+- [x] Comparison details use one row per combination with adjacent variant columns for each metric, labeled with the actual variant identifiers.
+- [x] Stationary comparison scores have a signed percentage-point change column and an AFTER-minus-BEFORE legend.
+- [x] Included and excluded comparisons preserve their existing population rules, ordering, available evidence, and unavailable values.
+- [x] Warnings and explanations appear below tables and identify the affected model, condition, and variant.
+- [x] Narrow output splits between metric groups, repeats identifying columns, and preserves paired variant values together.
+- [x] Long identifiers and large counters remain complete and associated with their values.
+- [x] Calculations, ties, precision, actual zero values, offline operation, validation, and no-color redirection behavior remain unchanged.
+- [x] Help and current usage documentation, including manual-testing instructions, describe the tabular details; operator workflow assertions use the new output.
+- [x] Automated CLI tests and manual terminal inspection verify values, row/column associations, narrow layouts, and readability for both commands.
 
 ## Testing Decisions
 
@@ -109,8 +109,17 @@ The modules under test are the public view and compare commands and their termin
 
 This specification supersedes the earlier detail-tables draft and narrows the follow-up to the agreed optional-detail presentation. The existing terminal-visualizations specification continues to govern unchanged behavior. Rendering helpers may be shared between the commands where appropriate; exact borders, widths, and unavailable markers are implementation choices constrained by readability and information preservation.
 
-Published to the local Markdown tracker using to-spec. Status is ready-for-agent for ticket decomposition, not a claim of implementation completion. No implementation tickets have been created for this follow-up yet.
+Published to the local Markdown tracker using to-spec. Status is ready-for-agent for ticket decomposition, not a claim of implementation completion. Two implementation tickets have been delivered; see their completion notes.
 
 ## Comments
 
-The grill-with-docs interview confirmed scope for both commands, separate score/evidence tables, diagnostics below tables, paired variant columns instead of paired rows, column grouping on narrow terminals, and a percentage-point change column beside stationary scores. The final Q5 and Q6 confirmations completed the design. Implementation has not started.
+The grill-with-docs interview confirmed scope for both commands, separate score/evidence tables, diagnostics below tables, paired variant columns instead of paired rows, column grouping on narrow terminals, and a percentage-point change column beside stationary scores. The final Q5 and Q6 confirmations completed the design. Implementation is complete; final CodeRabbit review remains blocked on authentication.
+
+
+### Integration outcome, 2026-11-20
+
+Both tickets are merged. Seventy tests, strict mypy, disposable Compose and offline
+workflow checks pass. Local Standards and Spec review findings are resolved in the
+commit containing this note. CodeRabbit could not authenticate and has not reviewed
+this work; the next action is coderabbit auth login --agent followed by the scoped
+review. The integration review record preserves the review baseline and results.

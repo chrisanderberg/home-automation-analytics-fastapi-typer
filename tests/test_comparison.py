@@ -45,7 +45,7 @@ def test_shared_population_details_and_exclusions(tmp_path: Path) -> None:
     for value in ('extra / c / R: absent', 'zero acceptable holding duration',
                   'zero unacceptable holding duration', 'no user-initiated transitions',
                   'A | c | 80.000000 | 80.000000 | +0.000000',
-                  'missing | c | -- | 50.000000 | --',
+                  'missing | c | N/A | 50.000000 | N/A',
                   'missing | c | 0 | 1'):
         assert value in output
 
@@ -78,7 +78,8 @@ def test_empty_and_invalid_inputs(tmp_path: Path) -> None:
         assert compare(tmp_path, valid, *options)[0] != 0
 
 
-def test_details_preserve_both_sides_and_signed_difference(tmp_path: Path) -> None:
+def test_details_preserve_both_sides_and_signed_difference(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv('COLUMNS', '60')
     data = HEADER + ('A,c,L,100,100,99,301\nA,c,R,100,100,1,1\n'
                      'B,c,L,100,100,1,1\nB,c,R,100,100,99,301\n'
                      'absent,c,R,10,20,1,2\nzero,c,L,100,100,2,0\nzero,c,R,100,100,0,2\n')
@@ -87,8 +88,8 @@ def test_details_preserve_both_sides_and_signed_difference(tmp_path: Path) -> No
     for value in ('A | c | 75.250000 | 50.000000 | -25.250000',
                   'B | c | 50.000000 | 75.250000 | +25.250000',
                   'zero | c | 0.000000 | 100.000000 | +100.000000',
-                  'absent | c | -- | 33.333333', 'absent | c | -- | 10',
-                  'absent | c | -- | 20', 'A | c | 99 | 1',
+                  'absent | c | N/A | 33.333333', 'absent | c | N/A | 10',
+                  'absent | c | N/A | 20', 'A | c | 99 | 1',
                   'A | c | 301 | 1', 'absent / c / L: absent'):
         assert value in output
 
@@ -194,3 +195,25 @@ def test_long_variant_headers_stay_with_their_values(tmp_path: Path, monkeypatch
     assert ''.join(row[4].strip() for row in header_rows) == 'Change (pp)'
     values = next(line.split('|') for line in body.splitlines() if '|' in line)
     assert [value.strip() for value in values] == ['A', 'c', '75.000000', '50.000000', '-25.000000']
+
+
+def test_wide_details_group_score_and_evidence_metrics(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv('COLUMNS', '240')
+    code, output, error = compare(tmp_path, HEADER + 'A,c,L,1,1,1,3\nA,c,R,1,1,1,1\n', '--details')
+    assert (code, error) == (0, '')
+    details = output.split('Details:', 1)[1].split('Diagnostics', 1)[0]
+    assert details.count('Model') == 2
+    assert 'A | c | 1 | 1 | 75.000000 | 50.000000 | -25.000000 | 50.000000 | 50.000000' in details
+
+
+def test_detail_unicode_columns_align(tmp_path: Path) -> None:
+    from rich.cells import cell_len
+    source = tmp_path / 'evidence.csv'
+    source.write_text(HEADER + '模型,c,L,1,1,1,3\n模型,c,R,1,1,1,1\nX,c,L,1,1,1,1\nX,c,R,1,1,1,3\n')
+    result = CliRunner().invoke(app, ['compare', str(source), 'L', 'R', '--details'])
+    assert result.exit_code == 0
+    details = result.stdout.split('Details:', 1)[1]
+    rows = [line for line in details.splitlines() if line.startswith(('模型', 'X ')) and '|' in line]
+    assert rows
+    for first, second in zip(rows[::2], rows[1::2]):
+        assert [cell_len(first[:i]) for i, char in enumerate(first) if char == '|'] == [cell_len(second[:i]) for i, char in enumerate(second) if char == '|']
