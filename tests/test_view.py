@@ -100,3 +100,18 @@ def test_narrow_details_keep_wrapped_identity_and_exact_values(tmp_path: Path) -
     assert '\x1b' not in result.stdout and '…' not in details
     assert 'N/A = unavailable' in details
     assert result.stdout == CliRunner().invoke(app, args, env={'COLUMNS': '40'}).stdout
+
+
+def test_narrow_details_preserve_wide_unicode_identifiers(tmp_path: Path) -> None:
+    source = tmp_path / 'data.csv'
+    source.write_text(HEADER + '漢字,条件,v,9223372036854775807,100,2,0\n')
+    result = CliRunner().invoke(app, ['view', str(source), 'v', '--details'],
+                                env={'COLUMNS': '32'})
+    assert result.exit_code == 0
+    details = result.stdout.split('Details\n')[1]
+    for table in details.split('┏')[1:]:
+        rows = [[cell.strip() for cell in line.split('│')[1:-1]]
+                for line in table.splitlines() if line.startswith('│')]
+        assert ''.join(row[0] for row in rows) == '漢字'
+        assert ''.join(row[1] for row in rows) == '条件'
+    assert '9223372036854775807' in details

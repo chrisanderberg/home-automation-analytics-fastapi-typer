@@ -181,6 +181,6 @@ Check each metric's adjacent variant columns: X/occupied has 80.000000 on
 both stationary sides and +0.000000 change; Y/evening has 60.000000 and
 +0.000000 change. Evidence durations are 100 ms on each available side.
 Z/occupied retains its left-side evidence; right-side values and comparison
-ranks/change use --. Diagnostics below the tables identify the absent variant.
+ranks/change use N/A. Diagnostics below the tables identify the absent variant.
 At narrow widths, identifiers and headers fold while numeric values stay intact.
 Each metric group repeats Model and Condition.

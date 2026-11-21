@@ -94,3 +94,13 @@ remains pending: the attempted run failed with reauthentication_required before
 reviewing. Run coderabbit auth login --agent, then rerun the scoped review. Checked
 acceptance criteria describe implemented and validated behavior, not a completed
 CodeRabbit review.
+
+
+### CodeRabbit completion, 2026-11-21
+
+Supersedes the authentication blocker above. CodeRabbit completed against head
+169229c35a9cf2b99400b8efa36ef0856c0b6b0d with two minor findings. Both are fixed:
+narrow Unicode identifier preservation and the manual guide's N/A marker.
+A CLI regression failed before the Unicode fix and passes afterward. All 31
+reporting tests and strict mypy pass. Details are in the integration review record.
+The fixes and this note are in the containing commit. No review blockers remain.

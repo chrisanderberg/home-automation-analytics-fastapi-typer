@@ -113,7 +113,7 @@ Published to the local Markdown tracker using to-spec. Status is ready-for-agent
 
 ## Comments
 
-The grill-with-docs interview confirmed scope for both commands, separate score/evidence tables, diagnostics below tables, paired variant columns instead of paired rows, column grouping on narrow terminals, and a percentage-point change column beside stationary scores. The final Q5 and Q6 confirmations completed the design. Implementation is complete; final CodeRabbit review remains blocked on authentication.
+The grill-with-docs interview confirmed scope for both commands, separate score/evidence tables, diagnostics below tables, paired variant columns instead of paired rows, column grouping on narrow terminals, and a percentage-point change column beside stationary scores. The final Q5 and Q6 confirmations completed the design. Implementation and final reviews are complete.
 
 
 ### Integration outcome, 2026-11-20
@@ -123,3 +123,12 @@ workflow checks pass. Local Standards and Spec review findings are resolved in t
 commit containing this note. CodeRabbit could not authenticate and has not reviewed
 this work; the next action is coderabbit auth login --agent followed by the scoped
 review. The integration review record preserves the review baseline and results.
+
+
+### Final review completion, 2026-11-21
+
+CodeRabbit completed after authentication renewal and reported two minor findings.
+Both were addressed and verified with 31 reporting tests and strict mypy. This
+supersedes the earlier authentication blocker. Both tickets and the integration
+review record contain the final disposition. The next step is operator manual
+acceptance of the detail tables using the updated manual-testing guide.

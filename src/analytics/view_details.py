@@ -1,4 +1,5 @@
 """Score and evidence tables for a single evaluation variant."""
+from rich.cells import cell_len
 from rich.console import Console
 from rich.table import Table
 from rich.text import Text
@@ -11,7 +12,7 @@ def render_details(console: Console, variant: str, records: list[dict[str, str]]
     for title, metrics in [('Scores', SCORES), ('Evidence', EVIDENCE)]:
         console.print(title)
         identifiers = [('model', 'Model'), ('condition', 'Condition')]
-        widths = [max(len(label), *(len(row[key]) for row in records)) for key, label in identifiers]
+        widths = [max(cell_len(label), *(cell_len(row[key]) for row in records)) for key, label in identifiers]
         metric_widths = [max(len(label), *(len(row[key] or UNAVAILABLE) for row in records))
                          for key, label in metrics]
         groups = [metrics] if sum(widths + metric_widths) + 3 * (2 + len(metrics)) + 1 <= console.width else [[metric] for metric in metrics]
@@ -20,8 +21,10 @@ def render_details(console: Console, variant: str, records: list[dict[str, str]]
             # A minimum numeric width keeps exact counters intact even when labels wrap.
             numeric_width = max(len(row[key] or UNAVAILABLE) for key, _ in group for row in records)
             identifier_width = max(1, min(max(widths), (console.width - numeric_width - 10) // 2))
-            for _, label in identifiers:
-                table.add_column(label, width=identifier_width, overflow='fold')
+            for key, label in identifiers:
+                minimum = max(1, *(cell_len(character) for row in records for character in row[key]))
+                table.add_column(label, width=max(minimum, identifier_width),
+                                 min_width=minimum, overflow='fold')
             for key, label in group:
                 table.add_column(label, min_width=max(len(row[key] or UNAVAILABLE) for row in records),
                                  overflow='fold', justify='right')
