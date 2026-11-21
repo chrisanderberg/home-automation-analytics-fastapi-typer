@@ -84,8 +84,10 @@ def reports(output: Path, verify_saved: bool = False) -> None:
                 assert 'Global ranks' in result.stdout
                 if mode == 'details':
                     for model, condition, rank in [('Z', 'occupied', '1'), ('X', 'occupied', '2'), ('Y', 'evening', '3')]:
-                        assert (f'model: {model}\ncondition: {condition}\nvariant: active-only\nrank: {rank}'
-                                in result.stdout)
+                        cells = [[cell.strip() for cell in line.split('│')[1:-1]]
+                                 for line in result.stdout.split('Details', 1)[1].splitlines()
+                                 if line.startswith('│')]
+                        assert any(row[:3] == [model, condition, rank] for row in cells)
             if mode == 'details':
                 assert '80.000000' in result.stdout and '60.000000' in result.stdout
     print('PASS: variant grid and shared-population comparison' + (' unchanged offline' if verify_saved else ''))

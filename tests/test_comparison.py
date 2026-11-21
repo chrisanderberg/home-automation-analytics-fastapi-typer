@@ -38,7 +38,10 @@ def test_shared_population_details_and_exclusions(tmp_path: Path) -> None:
     assert 'A | c | 1 | 1 | =' in output
     standalone = CliRunner().invoke(app, ['view', str(tmp_path / 'evidence.csv'), 'L', '--details'])
     assert standalone.exit_code == 0
-    assert 'model: A\ncondition: c\nvariant: L\nrank: 2' in standalone.stdout
+    assert ['A', 'c', '2'] in [
+        [cell.strip() for cell in line.split('│')[1:-1]]
+        for line in standalone.stdout.split('Details', 1)[1].splitlines()
+        if line.startswith('│')]
     for value in ('extra / c / R: absent', 'zero acceptable holding duration',
                   'zero unacceptable holding duration', 'no user-initiated transitions',
                   'A | c | 80.000000 | 80.000000 | +0.000000',

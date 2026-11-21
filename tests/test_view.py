@@ -61,3 +61,42 @@ def test_redirect_ignores_force_color(tmp_path: Path) -> None:
                                 env={'FORCE_COLOR': '1', 'TERM': 'xterm-256color'}, color=True)
     assert result.exit_code == 0
     assert '\x1b' not in result.stdout
+
+
+def test_detail_tables_associate_scores_and_evidence(tmp_path: Path) -> None:
+    source = tmp_path / 'data.csv'
+    source.write_text(HEADER + 'X,c,v,900000,100000,9,1\nY,c,v,100000,100000,1,3\n')
+    result = CliRunner().invoke(app, ['view', str(source), 'v', '--details'],
+                                env={'COLUMNS': '240'})
+    assert result.exit_code == 0
+    details = result.stdout.split('Details', 1)[1]
+    assert details.index('Scores') < details.index('Evidence')
+    cells = [[cell.strip() for cell in line.split('│')[1:-1]]
+             for line in details.splitlines() if line.startswith('│')]
+    assert cells == [
+        ['Y', 'c', '1', '75.000000', '50.000000'],
+        ['X', 'c', '2', '50.000000', '90.000000'],
+        ['Y', 'c', '100000', '100000', '1', '3'],
+        ['X', 'c', '900000', '100000', '9', '1'],
+    ]
+
+
+def test_narrow_details_keep_wrapped_identity_and_exact_values(tmp_path: Path) -> None:
+    source = tmp_path / 'data.csv'
+    model = 'abcdefghijklmnopqrstuvwxyz'
+    condition = 'conditionabcdefghijklmnopqrstuvwxyz'
+    source.write_text(HEADER + f'{model},{condition},v,9223372036854775807,100,2,0\n')
+    args = ['view', str(source), 'v', '--details']
+    result = CliRunner().invoke(app, args, env={'COLUMNS': '40', 'FORCE_COLOR': '1'}, color=True)
+    assert result.exit_code == 0
+    details = result.stdout.split('Details\n')[1]
+    tables = details.split('┏')[1:]
+    expected = ['1', '0.000000', '100.000000', '9223372036854775807', '100', '2', '0']
+    assert len(tables) == len(expected)
+    for table, value in zip(tables, expected):
+        rows = [[cell.strip() for cell in line.split('│')[1:-1]]
+                for line in table.splitlines() if line.startswith('│')]
+        assert [''.join(row[i] for row in rows) for i in range(3)] == [model, condition, value]
+    assert '\x1b' not in result.stdout and '…' not in details
+    assert 'N/A = unavailable' in details
+    assert result.stdout == CliRunner().invoke(app, args, env={'COLUMNS': '40'}).stdout
