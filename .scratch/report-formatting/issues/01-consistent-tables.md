@@ -1,0 +1,34 @@
+# 01: Unify table borders, headers, and spacing
+
+**What to build:** Give view and compare the same readable boxed tables in compact and detailed output, with clear blank-line boundaries between tables and surrounding information. Preserve the existing data and narrow-terminal behavior.
+
+**Blocked by:** None (can start immediately).
+
+**Status:** ready-for-agent
+
+## Acceptance criteria
+
+- [ ] Every table uses the view-details style: complete rectangular outer borders, bold headers, vertical column dividers, and horizontal dividers between data rows.
+- [ ] Apply the style to the view grid, compact comparison, included and excluded detail tables, and all split column groups. Plain pipe-separated comparison tables are replaced.
+- [ ] Place one blank line before each table block and after its final border. Keep a table's heading immediately above it; put the preceding blank line before the heading.
+- [ ] Separate legends, diagnostics, population sections, and the transition to details with blank lines without accumulating duplicate blank lines at shared boundaries.
+- [ ] Preserve score/evidence organization, actual variant labels, diagnostic associations, unavailable markers, row ordering, and all displayed information.
+- [ ] Account for border width when grouping columns. Keep each comparison metric's variant pair together and the stationary-score pair with its change column. Combine groups when they fit and split at metric boundaries when needed.
+- [ ] Long Unicode identifiers and headings wrap completely and remain aligned with their values. Large counters and percentage values remain complete, including at exceptionally narrow widths where preserving information may require wider output.
+- [ ] Preserve whatever rank-color behavior is currently implemented. Without color, tables remain readable; redirected output contains no terminal color escapes even under color-forcing environment settings.
+- [ ] Commands, validation, exact scoring, competition ranks, comparison eligibility, and offline operation remain unchanged.
+- [ ] Update current usage and manual-testing guidance for matching tables and spacing. Adapt operator output assertions and retain export-to-report and offline-repeatability checks.
+- [ ] Public CLI tests verify enclosed rows, header/value associations, separators, logical blank-line boundaries, width grouping, Unicode identifiers, exact values, and plain redirection without relying on full-output padding snapshots.
+- [ ] Inspect both commands with and without details at ordinary and narrow widths and record the readability of headers, borders, and section boundaries.
+
+## Validation and scope
+
+Follow the approved report-formatting specification. Use the existing CLI input/output seam with independently calculated evidence fixtures. Existing layout, Unicode, narrow-width, redirection, and operator-workflow tests are prior art. Do not test private rendering helpers or change analytics to simplify presentation.
+
+Centralize shared presentation conventions when useful, without introducing a generalized rendering framework. This ticket does not require the new midpoint-color rule; preserve ticket 02's behavior if it has already landed. Shared edits are a coordination concern, not a dependency.
+
+## Comments
+
+### 2026-11-21: Approved breakdown
+
+Published through to-tickets after user approval. Sequential implementation is recommended because both tickets touch rendering code. Implementation has not started.
