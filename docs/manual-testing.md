@@ -184,3 +184,24 @@ Z/occupied retains its left-side evidence; right-side values and comparison
 ranks/change use N/A. Diagnostics below the tables identify the absent variant.
 At narrow widths, identifiers and headers fold while numeric values stay intact.
 Each metric group repeats Model and Condition.
+
+### Tied-group rank colors
+
+Use a color-capable terminal with truecolor support. Check view and compare,
+each with and without --details, at ordinary width and at 40 columns. Check
+every repeated rank in split tables for the same color. Keep long Unicode
+identifiers in the fixture to inspect wrapping. Missing and unrankable cells
+must stay neutral; one-direction ranks keep their color and warning.
+
+For four combinations, use acceptable holding durations 4,3,2,1, with all
+other counters 1, to obtain ranks 1,2,3,4 and midpoint positions
+12.5%,37.5%,62.5%,87.5%. Repeat with durations 4,4,1,1 for 25%,75%;
+4,4,4,1 for 37.5%,87.5%; and 4,1,1,1 for 12.5%,62.5%.
+Equal durations and a singleton must be yellow. An empty CSV with headers
+must explain the empty population. In compare, use different tie patterns
+on each side and add a combination present only on one side. Excluded
+combinations must not affect colors. Equal rank numbers across variants
+can have different colors because their tie groups differ.
+
+Redirect both commands with FORCE_COLOR=1 and confirm no ANSI escapes.
+Yellow means population midpoint, not a stationary score of 50%.

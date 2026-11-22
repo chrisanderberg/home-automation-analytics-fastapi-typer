@@ -1,4 +1,5 @@
 """Offline evidence reports. This module has no service or database imports."""
+import sys
 import csv
 import io
 import re
@@ -197,17 +198,20 @@ def compare(input: Path, before: str, after: str,
     typer.echo(f'BEFORE: {before}\nAFTER: {after}')
     typer.echo('BEFORE and AFTER indicate direction, not observation chronology.')
     typer.echo('Shared-population ranks: combinations rankable in both variants.')
-    console = Console(highlight=False, force_terminal=False)
+    console = Console(highlight=False, force_terminal=None if sys.stdout.isatty() else False)
     table = Table(box=box.ASCII, show_edge=False, header_style='')
     for label in ('Model', 'Condition', 'BEFORE rank', 'AFTER rank', 'Movement'):
         table.add_column(label, overflow='fold')
     included = sorted((r for r in result if r['comparison_status'] == 'compared'),
                       key=lambda r: (int(r['right_rank']), r['model'], r['condition']))
+    from analytics.rank_colors import LEGEND, rank_colors
+    colors = {side: rank_colors(row[f'{side}_rank'] for row in included) for side in ('left', 'right')}
     for row in included:
         change = int(row['rank_change'])
         movement = f'↑ {-change}' if change < 0 else f'↓ {change}' if change else '='
-        table.add_row(Text(row['model']), Text(row['condition']), row['left_rank'], row['right_rank'], movement)
+        table.add_row(Text(row['model']), Text(row['condition']), Text(row['left_rank'], style=colors['left'][row['left_rank']]), Text(row['right_rank'], style=colors['right'][row['right_rank']]), movement)
     console.print(table)
+    console.print(LEGEND)
     for row in included:
         for side, variant in (('left', before), ('right', after)):
             if not details and row[f'{side}_reasons']:
