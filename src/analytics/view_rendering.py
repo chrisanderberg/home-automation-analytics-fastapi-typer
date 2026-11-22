@@ -1,6 +1,8 @@
 """Terminal presentation for the standalone variant view."""
 import sys
 
+from analytics.rank_colors import LEGEND, rank_colors
+
 from rich.console import Console
 from rich.table import Table
 from rich.text import Text
@@ -21,7 +23,7 @@ def render_view(variant: str, rows: list[list[str]], details: bool) -> None:
     model_width = min(max(5, max(map(len, models))), max(4, console.width // 3))
     column_width = min(max(4, max(map(len, conditions))), max(4, console.width // 3))
     group_size = max(1, (console.width - model_width - 4) // (column_width + 3))
-    worst = max((int(row['rank']) for row in records if row['rank']), default=1)
+    colors = rank_colors(row['rank'] for row in records)
     for start in range(0, len(conditions), group_size):
         group = conditions[start:start + group_size]
         table = Table()
@@ -34,14 +36,12 @@ def render_view(variant: str, rows: list[list[str]], details: bool) -> None:
                 row = cells.get((model, condition))
                 value = Text('—' if row is None else '?')
                 if row is not None and row['rank']:
-                    rank = int(row['rank'])
-                    fraction = (rank - 1) / max(1, worst - 1)
                     value = Text(row['rank'] + ('!' if row['status'] == 'one_direction_only' else ''),
-                                 style=f'rgb({int(255 * fraction)},{int(200 * (1 - fraction))},0)')
+                                 style=colors[row['rank']])
                 values.append(value)
             table.add_row(Text(model), *values)
         console.print(table)
-    console.print('Ranks: smaller is better; green to red shows relative order, not quality or confidence. '
+    console.print(LEGEND + ' Ranks: smaller is better. '
                   '— absent; ? unrankable; ! only one transition direction observed.')
     if details:
         from analytics.view_details import render_details
