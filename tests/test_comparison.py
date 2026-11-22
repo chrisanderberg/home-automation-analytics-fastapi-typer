@@ -217,3 +217,17 @@ def test_detail_unicode_columns_align(tmp_path: Path) -> None:
     assert rows
     for first, second in zip(rows[::2], rows[1::2]):
         assert [cell_len(first[:i]) for i, char in enumerate(first) if char == '|'] == [cell_len(second[:i]) for i, char in enumerate(second) if char == '|']
+
+
+def test_boxed_comparison_boundaries(tmp_path: Path) -> None:
+    source = tmp_path / 'boxed.csv'
+    source.write_text(HEADER + 'A,c,L,1,1,1,3\nA,c,R,1,1,1,1\nB,c,L,1,1,1,1\nB,c,R,1,1,1,3\n')
+    result = CliRunner().invoke(app, ['compare', str(source), 'L', 'R', '--details'])
+    assert result.exit_code == 0
+    assert '┏' in result.stdout and '┗' in result.stdout
+    assert '\n├' in result.stdout
+    assert '\n\n\n' not in result.stdout
+    lines = result.stdout.splitlines()
+    for i, line in enumerate(lines):
+        if line.startswith('┗'):
+            assert i + 1 == len(lines) or lines[i + 1] == ''

@@ -9,6 +9,7 @@ from analytics.detail_metrics import SCORES, EVIDENCE, UNAVAILABLE
 
 def render_details(console: Console, variant: str, records: list[dict[str, str]]) -> None:
     console.print(Text(f'Details\nVariant: {variant}'))
+    console.print()
     for title, metrics in [('Scores', SCORES), ('Evidence', EVIDENCE)]:
         console.print(title)
         identifiers = [('model', 'Model'), ('condition', 'Condition')]
@@ -16,7 +17,9 @@ def render_details(console: Console, variant: str, records: list[dict[str, str]]
         metric_widths = [max(len(label), *(len(row[key] or UNAVAILABLE) for row in records))
                          for key, label in metrics]
         groups = [metrics] if sum(widths + metric_widths) + 3 * (2 + len(metrics)) + 1 <= console.width else [[metric] for metric in metrics]
-        for group in groups:
+        for index, group in enumerate(groups):
+            if index:
+                console.print()
             table = Table(show_lines=True)
             # A minimum numeric width keeps exact counters intact even when labels wrap.
             numeric_width = max(len(row[key] or UNAVAILABLE) for key, _ in group for row in records)
@@ -32,6 +35,7 @@ def render_details(console: Console, variant: str, records: list[dict[str, str]]
                 table.add_row(*(Text(row[key] or UNAVAILABLE) for key, _ in identifiers + group))
             # Extremely small terminals may need horizontal scrolling to retain numbers.
             console.print(table, crop=False, soft_wrap=True)
+        console.print()
     console.print('N/A = unavailable; zero is a measured value.')
     for row in records:
         if row['reasons']:
