@@ -52,3 +52,21 @@ def test_terminal_headers_and_boundaries(tmp_path: Path, command: str, details: 
             assert index + 1 == len(lines) or lines[index + 1] == ''
     if details and command == 'compare':
         assert '\n\nShared population\n\nScores\n' in plain
+
+
+def test_extremely_narrow_compact_tables_preserve_unicode(tmp_path: Path) -> None:
+    from typer.testing import CliRunner
+    from analytics.reporting import app
+    source = tmp_path / 'narrow.csv'
+    source.write_text('model,condition,variant,acceptable_holding_ms,unacceptable_holding_ms,'
+                      'acceptable_to_unacceptable_transitions,unacceptable_to_acceptable_transitions\n' + '漢字,条件,before,1,1,1,1\n漢字,条件,after,1,1,1,1\n')
+    runner = CliRunner()
+    for args, width in [(['view', str(source), 'before'], '10'),
+                        (['compare', str(source), 'before', 'after'], '20')]:
+        result = runner.invoke(app, args, env={'COLUMNS': width})
+        assert result.exit_code == 0
+        table = result.stdout.split('┏', 1)[1].split('┘', 1)[0]
+        assert all(character in table for character in '漢字条件')
+        if args[0] == 'compare':
+            rows = [line for line in table.splitlines() if line.startswith('│')]
+            assert any('=' in line for line in rows)

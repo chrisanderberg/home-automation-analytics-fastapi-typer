@@ -33,6 +33,23 @@ def terminal(args: list[str], width: int) -> str:
     return b''.join(chunks).decode()
 
 
+def colored_rows(output: str) -> list[tuple[str, list[tuple[str, str]]]]:
+    """Read logical data rows, joining wrapped model labels within box borders."""
+    rows: list[tuple[str, list[tuple[str, str]]]] = []
+    model = ''
+    colors: list[tuple[str, str]] = []
+    for line in output.splitlines():
+        plain = re.sub(r'\x1b\[[0-9;]*m', '', line)
+        if plain.startswith('│'):
+            model += plain.split('│')[1].strip()
+            colors.extend(re.findall(r'\x1b\[38;2;([\d;]+)m *(\d+) *\x1b\[0m', line))
+        elif model:
+            if colors:
+                rows.append((model, colors))
+            model, colors = '', []
+    return rows
+
+
 @pytest.mark.parametrize(('scores', 'expected'), [
     ([4, 3, 2, 1], [('63;255;0', '1'), ('191;255;0', '2'), ('255;191;0', '3'), ('255;63;0', '4')]),
     ([4, 4, 1, 1], [('127;255;0', '1')] * 2 + [('255;127;0', '3')] * 2),
@@ -48,8 +65,11 @@ def test_view_rank_midpoints(tmp_path: Path, scores: list[int], expected: list[t
     source = tmp_path / 'evidence.csv'
     source.write_text(HEADER + ''.join(f'M{i},condition{i},{variant},{score},1,1,1\n' for variant in ('v', 'w') for i, score in enumerate(scores)))
     output = terminal([command, str(source), 'v'] + (['w'] if command == 'compare' else []) + (['--details'] if details else []), width)
-    cells = re.findall(r'\x1b\[38;2;([\d;]+)m *(\d+) *\x1b\[0m', output)
-    assert sorted(cells) == sorted(expected * (2 if details else 1) * (2 if command == 'compare' else 1))
+    observed = colored_rows(output)
+    for index, value in enumerate(expected):
+        occurrences = [colors for model, colors in observed if model == f'M{index}']
+        assert occurrences == [[value] * (2 if command == 'compare' else 1)] * (2 if details else 1)
+    assert len(observed) == len(expected) * (2 if details else 1)
 
 
 @pytest.mark.parametrize('details', [False, True])
@@ -61,10 +81,17 @@ def test_comparison_independent_groups_and_exclusions(tmp_path: Path, width: int
         for variant, scores in [('before', [4, 4, 1, 1]), ('after', [4, 1, 1, 1])]
         for i, score in enumerate(scores)) + 'excluded,c,before,9,1,1,1\n')
     output = terminal(['compare', str(source), 'before', 'after'] + (['--details'] if details else []), width)
-    cells = re.findall(r'\x1b\[38;2;([\d;]+)m *(\d+) *\x1b\[0m', output)
-    expected = ([('127;255;0', '1')] * 2 + [('255;127;0', '3')] * 2
-                + [('63;255;0', '1')] + [('255;191;0', '2')] * 3)
-    assert sorted(cells) == sorted(expected * (2 if details else 1))
+    expected_rows = {
+        'M0': [('127;255;0', '1'), ('63;255;0', '1')],
+        'M1': [('127;255;0', '1'), ('255;191;0', '2')],
+        'M2': [('255;127;0', '3'), ('255;191;0', '2')],
+        'M3': [('255;127;0', '3'), ('255;191;0', '2')],
+    }
+    observed = colored_rows(output)
+    for model, expected in expected_rows.items():
+        assert [colors for identity, colors in observed if identity == model] == [expected] * (2 if details else 1)
+    assert len(observed) == 4 * (2 if details else 1)
+
 
 
 @pytest.mark.parametrize('command', ['view', 'compare'])

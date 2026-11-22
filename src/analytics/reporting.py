@@ -4,6 +4,7 @@ import csv
 import io
 import re
 
+from rich.cells import cell_len
 from rich.console import Console
 from rich.table import Table
 from rich.text import Text
@@ -198,11 +199,17 @@ def compare(input: Path, before: str, after: str,
     typer.echo('BEFORE and AFTER indicate direction, not observation chronology.')
     typer.echo('Shared-population ranks: combinations rankable in both variants.')
     console = Console(highlight=False, force_terminal=None if sys.stdout.isatty() else False)
-    table = Table(show_lines=True)
-    for label in ('Model', 'Condition', 'BEFORE rank', 'AFTER rank', 'Movement'):
-        table.add_column(label, overflow='fold')
     included = sorted((r for r in result if r['comparison_status'] == 'compared'),
                       key=lambda r: (int(r['right_rank']), r['model'], r['condition']))
+    table = Table(show_lines=True)
+    for label, field in (('Model', 'model'), ('Condition', 'condition'),
+                         ('BEFORE rank', 'left_rank'), ('AFTER rank', 'right_rank')):
+        minimum = max([1] + [cell_len(char) for row in included for char in row[field]])
+        if field.endswith('_rank'):
+            minimum = max([minimum] + [cell_len(row[field]) for row in included])
+        table.add_column(label, min_width=minimum, overflow='fold')
+    table.add_column('Movement', min_width=max([1] + [len(str(abs(int(row['rank_change'])))) + 2
+                                                     for row in included]), overflow='fold')
     from analytics.rank_colors import LEGEND, rank_colors
     colors = {side: rank_colors(row[f'{side}_rank'] for row in included) for side in ('left', 'right')}
     for row in included:
