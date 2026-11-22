@@ -1,5 +1,8 @@
 """Paired comparison tables with exact, unsplit numeric cells."""
 import textwrap
+import sys
+
+from analytics.rank_colors import rank_colors
 
 import typer
 from rich.cells import cell_len
@@ -13,7 +16,8 @@ def render_comparison_details(
     included: list[dict[str, str]], excluded: list[dict[str, str]],
     before: str, after: str, width: int,
 ) -> None:
-    console = Console(force_terminal=False)
+    console = Console(highlight=False, force_terminal=None if sys.stdout.isatty() else False)
+    colors = {side: rank_colors(row[f'{side}_rank'] for row in included) for side in ('left', 'right')}
     typer.echo('Details: Change (pp) is AFTER minus BEFORE in percentage points.')
     typer.echo(f'{UNAVAILABLE} = unavailable: absent evidence or an uncomputable value.')
     for population, records in (('Shared population', included), ('Excluded combinations', excluded)):
@@ -65,8 +69,21 @@ def render_comparison_details(
                              for i, value in enumerate(values)]
                     for line in range(max(map(len, cells))):
                         parts = [cell[line] if line < len(cell) else '' for cell in cells]
-                        typer.echo(' | '.join(part + ' ' * max(0, widths[i] - cell_len(part))
-                                             for i, part in enumerate(parts)).rstrip())
+                        output = Text()
+                        fields = ['model', 'condition']
+                        for field, _ in group:
+                            fields.extend([f'left_{field}', f'right_{field}'])
+                            if field == 'stationary_acceptability_pct':
+                                fields.append('stationary_change_pp')
+                        for i, part in enumerate(parts):
+                            if i:
+                                output.append(' | ')
+                            style = ''
+                            if not heading and fields[i] in ('left_rank', 'right_rank'):
+                                style = colors[fields[i].split('_')[0]].get(part, '')
+                            output.append(part, style=style)
+                            output.append(' ' * max(0, widths[i] - cell_len(part)))
+                        console.print(output, crop=False, soft_wrap=True)
 
                 emit(headers, heading=True)
                 typer.echo('-+-'.join('-' * size for size in widths))

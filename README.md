@@ -157,3 +157,12 @@ evidence without comparison ranks or changes. The -- marker means unavailable,
 not zero. Diagnostics below the tables identify model, condition, and variant.
 Identifiers and headers wrap at narrow widths; exact numeric cells remain intact
 and may exceed exceptionally narrow terminals.
+
+Every numeric rank uses its exact-score tied group's midpoint on a green
+(0%), yellow (50%), red (100%) gradient. For population size N, rank r and
+group size k, the position is (r - 1 + k/2) / N. Singleton and all-tied
+populations are yellow. Color describes relative position, not quality or
+confidence. View uses all rankable combinations; compare uses only the shared
+rankable population and computes ties independently for each variant.
+Standalone and comparison colors can therefore differ. Unavailable ranks
+remain neutral, and redirected reports remain plain text.

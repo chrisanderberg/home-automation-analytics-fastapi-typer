@@ -1,0 +1,94 @@
+"""Observe ANSI rank cells through the installed CLI in a real terminal."""
+import os
+import pty
+import re
+import subprocess
+from pathlib import Path
+
+import pytest
+
+HEADER = ('model,condition,variant,acceptable_holding_ms,unacceptable_holding_ms,'
+          'acceptable_to_unacceptable_transitions,unacceptable_to_acceptable_transitions\n')
+
+
+def terminal(args: list[str], width: int) -> str:
+    master, slave = pty.openpty()
+    process = subprocess.Popen(['haa-report', *args], stdout=slave, stderr=slave,
+                               env={**os.environ, 'TERM': 'xterm-256color',
+                                    'NO_COLOR': '', 'COLORTERM': 'truecolor', 'COLUMNS': str(width)})
+    os.close(slave)
+    chunks = []
+    try:
+        while True:
+            try:
+                chunk = os.read(master, 65536)
+            except OSError:
+                break
+            if not chunk:
+                break
+            chunks.append(chunk)
+    finally:
+        os.close(master)
+    assert process.wait() == 0
+    return b''.join(chunks).decode()
+
+
+@pytest.mark.parametrize(('scores', 'expected'), [
+    ([4, 3, 2, 1], [('63;255;0', '1'), ('191;255;0', '2'), ('255;191;0', '3'), ('255;63;0', '4')]),
+    ([4, 4, 1, 1], [('127;255;0', '1')] * 2 + [('255;127;0', '3')] * 2),
+    ([4, 4, 4, 1], [('191;255;0', '1')] * 3 + [('255;63;0', '4')]),
+    ([4, 1, 1, 1], [('63;255;0', '1')] + [('255;191;0', '2')] * 3),
+    ([1, 1, 1, 1], [('255;255;0', '1')] * 4),
+    ([1], [('255;255;0', '1')]),
+])
+@pytest.mark.parametrize('command', ['view', 'compare'])
+@pytest.mark.parametrize('details', [False, True])
+@pytest.mark.parametrize('width', [40, 240])
+def test_view_rank_midpoints(tmp_path: Path, scores: list[int], expected: list[tuple[str, str]], width: int, details: bool, command: str) -> None:
+    source = tmp_path / 'evidence.csv'
+    source.write_text(HEADER + ''.join(f'M{i},condition{i},{variant},{score},1,1,1\n' for variant in ('v', 'w') for i, score in enumerate(scores)))
+    output = terminal([command, str(source), 'v'] + (['w'] if command == 'compare' else []) + (['--details'] if details else []), width)
+    cells = re.findall(r'\x1b\[38;2;([\d;]+)m *(\d+) *\x1b\[0m', output)
+    assert sorted(cells) == sorted(expected * (2 if details else 1) * (2 if command == 'compare' else 1))
+
+
+@pytest.mark.parametrize('details', [False, True])
+@pytest.mark.parametrize('width', [40, 240])
+def test_comparison_independent_groups_and_exclusions(tmp_path: Path, width: int, details: bool) -> None:
+    source = tmp_path / 'evidence.csv'
+    source.write_text(HEADER + ''.join(
+        f'M{i},c,{variant},{score},1,1,1\n'
+        for variant, scores in [('before', [4, 4, 1, 1]), ('after', [4, 1, 1, 1])]
+        for i, score in enumerate(scores)) + 'excluded,c,before,9,1,1,1\n')
+    output = terminal(['compare', str(source), 'before', 'after'] + (['--details'] if details else []), width)
+    cells = re.findall(r'\x1b\[38;2;([\d;]+)m *(\d+) *\x1b\[0m', output)
+    expected = ([('127;255;0', '1')] * 2 + [('255;127;0', '3')] * 2
+                + [('63;255;0', '1')] + [('255;191;0', '2')] * 3)
+    assert sorted(cells) == sorted(expected * (2 if details else 1))
+
+
+@pytest.mark.parametrize('command', ['view', 'compare'])
+def test_empty_terminal_population(tmp_path: Path, command: str) -> None:
+    source = tmp_path / 'empty.csv'
+    source.write_text(HEADER)
+    args = [command, str(source), 'before']
+    if command == 'compare':
+        args.append('after')
+    output = terminal(args + ['--details'], 80)
+    assert '38;2;' not in output
+    assert ('No observations.' if command == 'view' else 'No common rankable') in output
+
+
+@pytest.mark.parametrize('command', ['view', 'compare'])
+def test_one_direction_rank_and_unrankable_are_distinct(tmp_path: Path, command: str) -> None:
+    source = tmp_path / 'evidence.csv'
+    source.write_text(HEADER + ''.join(
+        f'eligible,c,{variant},10,10,0,1\nunrankable,c,{variant},10,10,0,0\n'
+        for variant in ('before', 'after')))
+    args = [command, str(source), 'before']
+    if command == 'compare':
+        args.append('after')
+    output = terminal(args + ['--details'], 120)
+    cells = re.findall(r'\x1b\[38;2;([\d;]+)m *(\d+)!? *\x1b\[0m', output)
+    assert cells == [('255;255;0', '1')] * (2 if command == 'view' else 4)
+    assert 'one' in output.lower()

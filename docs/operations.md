@@ -156,3 +156,10 @@ action. Automated changes, proposal changes, and entering or leaving eligibility
 must not invent transitions. Conditions may overlap and inactive models may be
 observed when the chosen variant allows it. The analytics service validates and
 accumulates supplied counters; it cannot reconstruct or correct those decisions.
+
+Rank colors use tied-group midpoint positions within each report's population.
+The standalone Z/X/Y population and shared X/Y population can give the same
+combination different colors. This is expected; exported counters, scores,
+and ranks are unchanged. Saved operator reports remain plain text, including
+when FORCE_COLOR is set. Terminal inspection steps and worked tie examples
+are in docs/manual-testing.md.
