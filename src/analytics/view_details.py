@@ -1,4 +1,6 @@
 """Score and evidence tables for a single evaluation variant."""
+from analytics.rank_colors import rank_colors
+
 from rich.cells import cell_len
 from rich.console import Console
 from rich.table import Table
@@ -8,6 +10,7 @@ from analytics.detail_metrics import SCORES, EVIDENCE, UNAVAILABLE
 
 
 def render_details(console: Console, variant: str, records: list[dict[str, str]]) -> None:
+    colors = rank_colors(row['rank'] for row in records)
     console.print(Text(f'Details\nVariant: {variant}'))
     for title, metrics in [('Scores', SCORES), ('Evidence', EVIDENCE)]:
         console.print(title)
@@ -29,7 +32,7 @@ def render_details(console: Console, variant: str, records: list[dict[str, str]]
                 table.add_column(label, min_width=max(len(row[key] or UNAVAILABLE) for row in records),
                                  overflow='fold', justify='right')
             for row in records:
-                table.add_row(*(Text(row[key] or UNAVAILABLE) for key, _ in identifiers + group))
+                table.add_row(*(Text(row[key] or UNAVAILABLE, style=colors.get(row[key], '') if key == 'rank' else '') for key, _ in identifiers + group))
             # Extremely small terminals may need horizontal scrolling to retain numbers.
             console.print(table, crop=False, soft_wrap=True)
     console.print('N/A = unavailable; zero is a measured value.')
