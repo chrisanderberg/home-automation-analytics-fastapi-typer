@@ -4,7 +4,6 @@ import csv
 import io
 import re
 
-from rich import box
 from rich.console import Console
 from rich.table import Table
 from rich.text import Text
@@ -199,7 +198,7 @@ def compare(input: Path, before: str, after: str,
     typer.echo('BEFORE and AFTER indicate direction, not observation chronology.')
     typer.echo('Shared-population ranks: combinations rankable in both variants.')
     console = Console(highlight=False, force_terminal=None if sys.stdout.isatty() else False)
-    table = Table(box=box.ASCII, show_edge=False, header_style='')
+    table = Table(show_lines=True)
     for label in ('Model', 'Condition', 'BEFORE rank', 'AFTER rank', 'Movement'):
         table.add_column(label, overflow='fold')
     included = sorted((r for r in result if r['comparison_status'] == 'compared'),
@@ -210,18 +209,22 @@ def compare(input: Path, before: str, after: str,
         change = int(row['rank_change'])
         movement = f'↑ {-change}' if change < 0 else f'↓ {change}' if change else '='
         table.add_row(Text(row['model']), Text(row['condition']), Text(row['left_rank'], style=colors['left'][row['left_rank']]), Text(row['right_rank'], style=colors['right'][row['right_rank']]), movement)
-    console.print(table)
+    console.print()
+    console.print(table, crop=False, soft_wrap=True)
+    console.print()
     console.print(LEGEND)
     for row in included:
         for side, variant in (('left', before), ('right', after)):
             if not details and row[f'{side}_reasons']:
-                typer.echo(f"  {variant}: {row[f'{side}_reasons']}")
+                typer.echo(f"  {row['model']} / {row['condition']} / {variant}: {row[f'{side}_reasons']}")
+    if not details and any(row[f'{side}_reasons'] for row in included for side in ('left', 'right')):
+        typer.echo()
     typer.echo('↑ places gained; ↓ places lost; = unchanged. Movement uses competition ranks.')
     if not included:
         typer.echo('No common rankable combinations. No comparison ranks or changes are available.')
     excluded = [r for r in result if r['comparison_status'] == 'excluded']
     if excluded:
-        typer.echo('Excluded combinations:')
+        typer.echo('\nExcluded combinations:')
     for row in excluded:
         typer.echo(f"{row['model']} | {row['condition']}")
         for side, variant in (('left', before), ('right', after)):

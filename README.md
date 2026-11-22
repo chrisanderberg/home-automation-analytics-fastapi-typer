@@ -153,7 +153,7 @@ without deciding whether they have converged.
 Comparison details use separate Scores and Evidence tables, with adjacent columns
 named for the two variants. Each metric repeats Model and Condition; the stationary
 pair includes signed Change (pp), AFTER minus BEFORE. Excluded rows retain available
-evidence without comparison ranks or changes. The -- marker means unavailable,
+evidence without comparison ranks or changes. The N/A marker means unavailable,
 not zero. Diagnostics below the tables identify model, condition, and variant.
 Identifiers and headers wrap at narrow widths; exact numeric cells remain intact
 and may exceed exceptionally narrow terminals.
@@ -166,3 +166,11 @@ confidence. View uses all rankable combinations; compare uses only the shared
 rankable population and computes ties independently for each variant.
 Standalone and comparison colors can therefore differ. Unavailable ranks
 remain neutral, and redirected reports remain plain text.
+
+Both commands use boxed tables with bold terminal headers, column dividers, and
+separators between rows. Blank lines separate tables, legends, and diagnostics;
+a table heading stays directly above its border. Redirected reports remain plain
+text, including when color-forcing environment variables are set. Narrow reports
+wrap identifiers and split detail metrics while keeping each comparison pair
+and the stationary-score change together. Extremely narrow output may exceed the
+terminal width to preserve complete values.

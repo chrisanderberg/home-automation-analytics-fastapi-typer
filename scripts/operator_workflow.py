@@ -67,19 +67,21 @@ def reports(output: Path, verify_saved: bool = False) -> None:
                                      *(['--details'] if mode == 'details' else [])],
                                     check=True, capture_output=True, text=True)
             assert result.stderr == ''
+            assert '┏' in result.stdout and '┓' in result.stdout
+            assert '\n\n\n' not in result.stdout
             destination = output / f'{command}.{mode}'
             if verify_saved:
                 assert destination.read_text() == result.stdout
             else:
                 destination.write_text(result.stdout)
             if command == 'compare':
-                comparison_text = re.sub(r' +\| +', ' | ', result.stdout)
+                comparison_text = re.sub(r' +[│|] +', ' | ', result.stdout)
                 assert 'X | occupied | 1 | 1 | =' in comparison_text
                 assert 'Y | evening | 2 | 2 | =' in comparison_text
                 assert 'all-models: absent' in result.stdout
                 if mode == 'details':
                     assert 'Change (pp)' in result.stdout
-                    assert 'X | occupied | 80.000000 | 80.000000 | +0.000000' in re.sub(r' +\| +', ' | ', result.stdout)
+                    assert 'X | occupied | 80.000000 | 80.000000 | +0.000000' in re.sub(r' +[│|] +', ' | ', result.stdout)
             else:
                 assert 'Global ranks' in result.stdout
                 if mode == 'details':

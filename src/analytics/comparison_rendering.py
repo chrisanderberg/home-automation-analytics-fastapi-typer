@@ -18,19 +18,19 @@ def render_comparison_details(
 ) -> None:
     console = Console(highlight=False, force_terminal=None if sys.stdout.isatty() else False)
     colors = {side: rank_colors(row[f'{side}_rank'] for row in included) for side in ('left', 'right')}
-    typer.echo('Details: Change (pp) is AFTER minus BEFORE in percentage points.')
+    typer.echo('\nDetails: Change (pp) is AFTER minus BEFORE in percentage points.')
     typer.echo(f'{UNAVAILABLE} = unavailable: absent evidence or an uncomputable value.')
     for population, records in (('Shared population', included), ('Excluded combinations', excluded)):
         if not records:
             continue
-        typer.echo(population)
+        typer.echo(f'\n{population}\n' if population == 'Shared population' else f'{population}\n')
         for section, metrics in (('Scores', SCORES), ('Evidence', EVIDENCE)):
             typer.echo(section)
             groups: list[list[tuple[str, str]]] = []
             for metric in metrics:
                 candidate = (groups[-1] if groups else []) + [metric]
                 # Allow readable, wrapped headings while keeping numeric values whole.
-                needed = 20 + sum(2 * max(12, *(len(r[f'{side}_{field}'] or UNAVAILABLE)
+                needed = 24 + sum(2 * max(12, *(len(r[f'{side}_{field}'] or UNAVAILABLE)
                                   for r in records for side in ('left', 'right'))) + 6
                                   + (15 if field == 'stationary_acceptability_pct' else 0)
                                   for field, _ in candidate)
@@ -38,7 +38,9 @@ def render_comparison_details(
                     groups[-1] = candidate
                 else:
                     groups.append([metric])
-            for group in groups:
+            for group_index, group in enumerate(groups):
+                if group_index:
+                    typer.echo()
                 headers = ['Model', 'Condition']
                 for field, title in group:
                     if len(group) == 1:
@@ -59,9 +61,11 @@ def render_comparison_details(
                 widths = [max(cell_len(row[i]) for row in rows) for i in range(len(headers))]
                 for i in range(2, len(headers)):
                     widths[i] = max(widths[i], min(cell_len(headers[i]), 12))
-                available = max(2, width - sum(widths[2:]) - 3 * (len(headers) - 1))
+                available = max(2, width - sum(widths[2:]) - 3 * len(headers) - 1)
                 widths[0] = min(max(5, widths[0]), max(1, available // 2))
                 widths[1] = min(max(9, widths[1]), max(1, available - widths[0]))
+                for i in (0, 1):
+                    widths[i] = max(widths[i], *(cell_len(char) for row in rows for char in row[i]))
 
                 def emit(values: list[str], heading: bool = False) -> None:
                     cells = [[line.plain for line in Text(value).wrap(console, widths[i], overflow='fold', no_wrap=False)] or ['']
@@ -69,7 +73,8 @@ def render_comparison_details(
                              for i, value in enumerate(values)]
                     for line in range(max(map(len, cells))):
                         parts = [cell[line] if line < len(cell) else '' for cell in cells]
-                        output = Text()
+                        edge = "┃" if heading else "│"
+                        output = Text(edge + " ", style="bold" if heading else "")
                         fields = ['model', 'condition']
                         for field, _ in group:
                             fields.extend([f'left_{field}', f'right_{field}'])
@@ -77,18 +82,27 @@ def render_comparison_details(
                                 fields.append('stationary_change_pp')
                         for i, part in enumerate(parts):
                             if i:
-                                output.append(' | ')
+                                output.append(f' {edge} ')
                             style = ''
                             if not heading and fields[i] in ('left_rank', 'right_rank'):
                                 style = colors[fields[i].split('_')[0]].get(part, '')
                             output.append(part, style=style)
                             output.append(' ' * max(0, widths[i] - cell_len(part)))
+                        output.append(" " + edge)
                         console.print(output, crop=False, soft_wrap=True)
 
+                def border(left: str, join: str, right: str, stroke: str) -> None:
+                    typer.echo(left + join.join(stroke * (size + 2) for size in widths) + right)
+
+                border('┏', '┳', '┓', '━')
                 emit(headers, heading=True)
-                typer.echo('-+-'.join('-' * size for size in widths))
-                for values in rows:
+                border('┡', '╇', '┩', '━')
+                for index, values in enumerate(rows):
+                    if index:
+                        border('├', '┼', '┤', '─')
                     emit(values)
+                border('└', '┴', '┘', '─')
+            typer.echo()
     typer.echo('Diagnostics')
     for record in [*included, *excluded]:
         for side, variant in (('left', before), ('right', after)):

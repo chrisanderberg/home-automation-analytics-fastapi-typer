@@ -9,11 +9,17 @@ HEADER = ('model,condition,variant,acceptable_holding_ms,unacceptable_holding_ms
           'acceptable_to_unacceptable_transitions,unacceptable_to_acceptable_transitions\n')
 
 
+def normalize(output: str) -> str:
+    return re.sub(r' +\| +', ' | ', '\n'.join(
+        line[1:-1].replace('│', '|').replace('┃', '|') if line.startswith(('┃', '│')) else line
+        for line in output.splitlines())) + ('\n' if output else '')
+
+
 def compare(tmp_path: Path, data: str, *options: str) -> tuple[int, str, str]:
     source = tmp_path / 'evidence.csv'
     source.write_text(data)
     result = CliRunner().invoke(app, ['compare', str(source), 'L', 'R', *options])
-    return result.exit_code, re.sub(r' +\| +', ' | ', result.stdout), result.stderr
+    return result.exit_code, normalize(result.stdout), result.stderr
 
 
 def test_shared_movement_and_ties(tmp_path: Path) -> None:
@@ -110,7 +116,7 @@ def test_offline_and_color_independence(tmp_path: Path, monkeypatch: 'pytest.Mon
     assert 'Other' not in output
     source = tmp_path / 'evidence.csv'
     colored = CliRunner().invoke(app, ['compare', str(source), 'L', 'R'], color=True)
-    assert re.sub(r' +\| +', ' | ', colored.stdout) == output
+    assert normalize(colored.stdout) == output
 
 
 def test_counter_validation_and_variant_selection(tmp_path: Path) -> None:
@@ -135,7 +141,7 @@ def test_comparison_columns_align(tmp_path: Path) -> None:
     assert result.exit_code == 0
     rows = [line for line in output.splitlines() if 'short' in line or 'longer-model' in line]
     assert len(rows) == 2
-    assert [i for i, char in enumerate(rows[0]) if char == '|'] == [i for i, char in enumerate(rows[1]) if char == '|']
+    assert [i for i, char in enumerate(rows[0]) if char in '│┃'] == [i for i, char in enumerate(rows[1]) if char in '│┃']
 
 
 def test_detail_stationary_pairs(tmp_path: Path) -> None:
@@ -169,7 +175,7 @@ def test_detail_wrapping_preserves_identifier_associations(tmp_path: Path, monke
     code, output, error = compare(tmp_path, data, '--details')
     assert (code, error) == (0, '')
     rank = output.split('Scores\nRank\n')[1].split('Stationary')[0]
-    body = rank.split('\n', 2)[-1]
+    body = rank.split('┡', 1)[1]
     lines = [line.split('|') for line in body.splitlines() if '|' in line]
     assert ''.join(line[0].strip() for line in lines) == model
     assert ''.join(line[1].strip() for line in lines) == condition
@@ -188,7 +194,7 @@ def test_long_variant_headers_stay_with_their_values(tmp_path: Path, monkeypatch
     result = CliRunner().invoke(app, ['compare', str(source), before, after, '--details'])
     assert result.exit_code == 0
     stationary = result.stdout.split('Stationary acceptability (%)\n')[1].split('Observed acceptability')[0]
-    heading, body = stationary.split('-+-', 1)
+    heading, body = normalize(stationary).split('┡', 1)
     header_rows = [line.split('|') for line in heading.splitlines() if '|' in line]
     assert ''.join(row[2].strip() for row in header_rows) == before
     assert ''.join(row[3].strip() for row in header_rows) == after
@@ -213,7 +219,35 @@ def test_detail_unicode_columns_align(tmp_path: Path) -> None:
     result = CliRunner().invoke(app, ['compare', str(source), 'L', 'R', '--details'])
     assert result.exit_code == 0
     details = result.stdout.split('Details:', 1)[1]
-    rows = [line for line in details.splitlines() if line.startswith(('模型', 'X ')) and '|' in line]
+    rows = [line for line in details.splitlines() if line.startswith('│') and ('模型' in line or 'X ' in line)]
     assert rows
     for first, second in zip(rows[::2], rows[1::2]):
-        assert [cell_len(first[:i]) for i, char in enumerate(first) if char == '|'] == [cell_len(second[:i]) for i, char in enumerate(second) if char == '|']
+        assert [cell_len(first[:i]) for i, char in enumerate(first) if char in '│┃'] == [cell_len(second[:i]) for i, char in enumerate(second) if char in '│┃']
+
+
+def test_boxed_comparison_boundaries(tmp_path: Path) -> None:
+    source = tmp_path / 'boxed.csv'
+    source.write_text(HEADER + 'A,c,L,1,1,1,3\nA,c,R,1,1,1,1\nB,c,L,1,1,1,1\nB,c,R,1,1,1,3\n')
+    result = CliRunner().invoke(app, ['compare', str(source), 'L', 'R', '--details'])
+    assert result.exit_code == 0
+    assert '┏' in result.stdout and '└' in result.stdout
+    assert '\n├' in result.stdout
+    assert '\n\n\n' not in result.stdout
+    lines = result.stdout.splitlines()
+    for i, line in enumerate(lines):
+        if line.startswith('└'):
+            assert i + 1 == len(lines) or lines[i + 1] == ''
+
+
+def test_exceptionally_narrow_unicode_identity(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv('COLUMNS', '20')
+    source = tmp_path / 'unicode.csv'
+    source.write_text(HEADER + '模型,条件,L,9223372036854775807,1,1,1\n模型,条件,R,1,1,1,1\n')
+    result = CliRunner().invoke(app, ['compare', str(source), 'L', 'R', '--details'])
+    assert result.exit_code == 0
+    evidence = result.stdout.split('Evidence\n')[1]
+    first = evidence.split('└', 1)[0].split('┡', 1)[1]
+    cells = [line[1:-1].split('│') for line in first.splitlines() if line.startswith('│')]
+    assert ''.join(row[0].strip('│ ') for row in cells) == '模型'
+    assert ''.join(row[1].strip() for row in cells) == '条件'
+    assert '9223372036854775807' in first

@@ -24,9 +24,10 @@ def render_view(variant: str, rows: list[list[str]], details: bool) -> None:
     column_width = min(max(4, max(map(len, conditions))), max(4, console.width // 3))
     group_size = max(1, (console.width - model_width - 4) // (column_width + 3))
     colors = rank_colors(row['rank'] for row in records)
+    console.print()
     for start in range(0, len(conditions), group_size):
         group = conditions[start:start + group_size]
-        table = Table()
+        table = Table(show_lines=True)
         table.add_column('Model', width=model_width, overflow='fold')
         for condition in group:
             table.add_column(Text(condition), width=column_width, overflow='fold')
@@ -41,12 +42,16 @@ def render_view(variant: str, rows: list[list[str]], details: bool) -> None:
                 values.append(value)
             table.add_row(Text(model), *values)
         console.print(table)
+        console.print()
     console.print(LEGEND + ' Ranks: smaller is better. '
                   '— absent; ? unrankable; ! only one transition direction observed.')
     if details:
         from analytics.view_details import render_details
+        console.print()
         render_details(console, variant, records)
     else:
+        if any(record['reasons'] for record in records):
+            console.print()
         for record in records:
             if record["reasons"]:
                 console.print(Text(f'{record["model"]} / {record["condition"]}: {record["reasons"]}'))
