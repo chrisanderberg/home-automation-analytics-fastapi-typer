@@ -118,3 +118,13 @@ The existing glossary and offline-reporting architecture remain applicable. This
 ### 2026-11-21: Published using to-spec
 
 The user confirmed shared boxed-table styling and spacing, then confirmed the four midpoint examples, yellow for all-tied/singleton populations, and separate tie grouping per comparison variant. The previously approved CLI and export/report testing seams remain in use. Status indicates readiness for ticket decomposition; implementation has not started.
+
+
+### Implementation handoff
+
+Both tickets are delivered on report-formatting. Integration commit 001efd3 and
+review-fix commit cd93d04 implement this specification. All 138 tests, strict mypy,
+and post-fix disposable Compose/offline/restart checks pass. Both local-review
+findings are resolved; CodeRabbit completed with zero findings. The integration
+review record distinguishes reviewed code from later verified fixes. Worktrees
+are cleaned up. Next: operator manual acceptance of the updated reports.

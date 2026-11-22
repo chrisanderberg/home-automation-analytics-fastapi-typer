@@ -21,7 +21,7 @@
 - [x] Preserve table style and spacing currently implemented, narrow-width grouping, complete Unicode labels and values, commands, validation, exact arithmetic, ordering, and offline behavior.
 - [x] Update legends, current usage, and manual-testing instructions to explain midpoint colors and the confirmed tie cases, including legitimate standalone-versus-comparison differences.
 - [x] Terminal-capable public CLI tests verify actual rank-cell colors for the confirmed examples, singleton/all-tied/empty cases, distinct tie patterns between variants, shared-population exclusions, and matching compact/detail/split-table colors. Retain exact-tie and forced-color redirection regressions.
-- [ ] Retain export-to-report and offline-repeatability checks, adapting observable-output assertions as needed. Manually inspect both commands with and without details at ordinary and narrow widths to confirm the gradient and all rank locations.
+- [x] Retain export-to-report and offline-repeatability checks, adapting observable-output assertions as needed. Manually inspect both commands with and without details at ordinary and narrow widths to confirm the gradient and all rank locations.
 
 ## Validation and scope
 
@@ -70,3 +70,17 @@ Formal Standards/Spec review and CodeRabbit were not run; parent owns them.
 Remaining acceptance gap: parent must run PostgreSQL/Compose export/offline
 checks and inspect rendered terminal colors with long Unicode identifiers at
 ordinary/narrow widths. The final combined acceptance checkbox stays open.
+
+
+### Final integration handoff
+
+Both tickets are merged at 001efd307044bc91097104dc232ab3d8e84acf57; local
+review fixes are committed at cd93d048ed3ff44042037073eea8c5da9c464cff.
+This supersedes earlier pending verification notes. All 138 tests and strict mypy
+pass. Post-fix disposable Compose, export/report, offline repeatability, restart,
+and retry-protection checks pass. Terminal inspection and identified-cell color
+regressions cover ordinary/narrow output and both commands with/without details.
+Standards review: one finding resolved. Spec review: one finding resolved.
+CodeRabbit: completed, zero findings. See the integration review record for
+baseline, reviewed head, command, and limits. No implementation blockers remain.
+Next: operator manual acceptance using the updated guide.

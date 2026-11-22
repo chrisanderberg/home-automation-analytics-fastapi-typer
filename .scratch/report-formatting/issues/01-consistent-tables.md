@@ -67,3 +67,17 @@ and CodeRabbit review remain with parent. No persistent data changed. Parent
 spec untouched. Implementation commit is the commit containing this note,
 following recovery commit f2cee28. Next action: parent integrates this branch
 and runs its reserved integration and review checks.
+
+
+### Final integration handoff
+
+Both tickets are merged at 001efd307044bc91097104dc232ab3d8e84acf57; local
+review fixes are committed at cd93d048ed3ff44042037073eea8c5da9c464cff.
+This supersedes earlier pending verification notes. All 138 tests and strict mypy
+pass. Post-fix disposable Compose, export/report, offline repeatability, restart,
+and retry-protection checks pass. Terminal inspection and identified-cell color
+regressions cover ordinary/narrow output and both commands with/without details.
+Standards review: one finding resolved. Spec review: one finding resolved.
+CodeRabbit: completed, zero findings. See the integration review record for
+baseline, reviewed head, command, and limits. No implementation blockers remain.
+Next: operator manual acceptance using the updated guide.
