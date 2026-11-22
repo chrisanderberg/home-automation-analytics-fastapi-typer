@@ -50,6 +50,8 @@ def render_view(variant: str, rows: list[list[str]], details: bool) -> None:
         console.print()
         render_details(console, variant, records)
     else:
+        if any(record['reasons'] for record in records):
+            console.print()
         for record in records:
             if record["reasons"]:
                 console.print(Text(f'{record["model"]} / {record["condition"]}: {record["reasons"]}'))

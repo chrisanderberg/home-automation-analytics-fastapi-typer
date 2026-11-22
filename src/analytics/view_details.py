@@ -37,6 +37,8 @@ def render_details(console: Console, variant: str, records: list[dict[str, str]]
             console.print(table, crop=False, soft_wrap=True)
         console.print()
     console.print('N/A = unavailable; zero is a measured value.')
+    if any(row['reasons'] for row in records):
+        console.print()
     for row in records:
         if row['reasons']:
             console.print(Text(f'Model: {row["model"]} | Condition: {row["condition"]} | '

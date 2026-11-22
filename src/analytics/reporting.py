@@ -1,4 +1,5 @@
 """Offline evidence reports. This module has no service or database imports."""
+import sys
 import csv
 import io
 import re
@@ -196,7 +197,7 @@ def compare(input: Path, before: str, after: str,
     typer.echo(f'BEFORE: {before}\nAFTER: {after}')
     typer.echo('BEFORE and AFTER indicate direction, not observation chronology.')
     typer.echo('Shared-population ranks: combinations rankable in both variants.')
-    console = Console(highlight=False, force_terminal=False)
+    console = Console(highlight=False, force_terminal=None if sys.stdout.isatty() else False)
     table = Table(show_lines=True)
     for label in ('Model', 'Condition', 'BEFORE rank', 'AFTER rank', 'Movement'):
         table.add_column(label, overflow='fold')
@@ -212,7 +213,9 @@ def compare(input: Path, before: str, after: str,
     for row in included:
         for side, variant in (('left', before), ('right', after)):
             if not details and row[f'{side}_reasons']:
-                typer.echo(f"  {variant}: {row[f'{side}_reasons']}")
+                typer.echo(f"  {row['model']} / {row['condition']} / {variant}: {row[f'{side}_reasons']}")
+    if not details and any(row[f'{side}_reasons'] for row in included for side in ('left', 'right')):
+        typer.echo()
     typer.echo('↑ places gained; ↓ places lost; = unchanged. Movement uses competition ranks.')
     if not included:
         typer.echo('No common rankable combinations. No comparison ranks or changes are available.')

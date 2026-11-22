@@ -184,3 +184,17 @@ Z/occupied retains its left-side evidence; right-side values and comparison
 ranks/change use N/A. Diagnostics below the tables identify the absent variant.
 At narrow widths, identifiers and headers fold while numeric values stay intact.
 Each metric group repeats Model and Condition.
+
+### Matching report tables and spacing
+
+Run both `view` and `compare`, with and without `--details`, at `COLUMNS=100`
+and `COLUMNS=48`. Check complete outer borders, bold terminal headers, column
+separators, and a horizontal divider between each pair of data rows. Each table
+ends with one blank line; its next heading stays with the next table. Legends,
+diagnostics, and population sections have distinct blank-line boundaries.
+Repeat with long Unicode model, condition, and variant labels and maximum
+64-bit counters. Comparison metric pairs stay together, including Change (pp)
+with stationary acceptability. At extremely narrow widths, horizontal overflow
+is preferable to lost identifiers or digits. Save output with `FORCE_COLOR=1`
+and `CLICOLOR_FORCE=1` and check that no escape codes appear. Retain the saved
+export and offline-repeatability checks above.

@@ -157,3 +157,11 @@ evidence without comparison ranks or changes. The -- marker means unavailable,
 not zero. Diagnostics below the tables identify model, condition, and variant.
 Identifiers and headers wrap at narrow widths; exact numeric cells remain intact
 and may exceed exceptionally narrow terminals.
+
+Both commands use boxed tables with bold terminal headers, column dividers, and
+separators between rows. Blank lines separate tables, legends, and diagnostics;
+a table heading stays directly above its border. Redirected reports remain plain
+text, including when color-forcing environment variables are set. Narrow reports
+wrap identifiers and split detail metrics while keeping each comparison pair
+and the stationary-score change together. Extremely narrow output may exceed the
+terminal width to preserve complete values.

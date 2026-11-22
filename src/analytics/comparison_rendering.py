@@ -20,7 +20,7 @@ def render_comparison_details(
     for population, records in (('Shared population', included), ('Excluded combinations', excluded)):
         if not records:
             continue
-        typer.echo(population)
+        typer.echo(f'\n{population}\n' if population == 'Shared population' else f'{population}\n')
         for section, metrics in (('Scores', SCORES), ('Evidence', EVIDENCE)):
             typer.echo(section)
             groups: list[list[tuple[str, str]]] = []
@@ -61,6 +61,8 @@ def render_comparison_details(
                 available = max(2, width - sum(widths[2:]) - 3 * len(headers) - 1)
                 widths[0] = min(max(5, widths[0]), max(1, available // 2))
                 widths[1] = min(max(9, widths[1]), max(1, available - widths[0]))
+                for i in (0, 1):
+                    widths[i] = max(widths[i], *(cell_len(char) for row in rows for char in row[i]))
 
                 def emit(values: list[str], heading: bool = False) -> None:
                     cells = [[line.plain for line in Text(value).wrap(console, widths[i], overflow='fold', no_wrap=False)] or ['']
@@ -68,8 +70,9 @@ def render_comparison_details(
                              for i, value in enumerate(values)]
                     for line in range(max(map(len, cells))):
                         parts = [cell[line] if line < len(cell) else '' for cell in cells]
-                        rendered = '┃ ' + ' │ '.join(part + ' ' * max(0, widths[i] - cell_len(part))
-                                                     for i, part in enumerate(parts)) + ' ┃'
+                        edge = '┃' if heading else '│'
+                        rendered = edge + ' ' + f' {edge} '.join(part + ' ' * max(0, widths[i] - cell_len(part))
+                                                     for i, part in enumerate(parts)) + ' ' + edge
                         console.print(Text(rendered, style='bold' if heading else ''), soft_wrap=True)
 
                 def border(left: str, join: str, right: str, stroke: str) -> None:
@@ -77,12 +80,12 @@ def render_comparison_details(
 
                 border('┏', '┳', '┓', '━')
                 emit(headers, heading=True)
-                border('┣', '╋', '┫', '━')
+                border('┡', '╇', '┩', '━')
                 for index, values in enumerate(rows):
                     if index:
                         border('├', '┼', '┤', '─')
                     emit(values)
-                border('┗', '┻', '┛', '━')
+                border('└', '┴', '┘', '─')
             typer.echo()
     typer.echo('Diagnostics')
     for record in [*included, *excluded]:
