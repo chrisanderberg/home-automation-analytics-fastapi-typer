@@ -219,3 +219,25 @@ with stationary acceptability. At extremely narrow widths, horizontal overflow
 is preferable to lost identifiers or digits. Save output with `FORCE_COLOR=1`
 and `CLICOLOR_FORCE=1` and check that no escape codes appear. Retain the saved
 export and offline-repeatability checks above.
+
+## Single-variant browser report
+
+Open `/reports` on the running service. Select a control using the keyboard,
+submit, select a variant, and submit again. Bookmark and reload the URL. Submit
+new evidence through the observations API and refresh to see updated ranks.
+Unknown control or variant identifiers should show an error; a registered empty
+variant should say No evidence. A variant belonging only to another control must
+not resolve.
+
+Check a grid containing ties, a missing combination, zero holding durations,
+zero transitions, and one-direction-only evidence. Expect competition ranks,
+`—`, `?`, and `⚠` respectively. All reasons must include model, condition, and
+variant identities. Colors describe relative position, not absolute quality.
+At desktop and narrow widths, verify full identifiers, table borders, visible
+legends and diagnostics. Tab to the table region and use arrow keys to scroll.
+Enable reduced motion and navigate between selections.
+
+Browser regression setup uses the existing `TEST_DATABASE_URL` administrator
+connection and creates/drops a separate database per test. Run `uv run playwright
+install chromium` once, then `uv run pytest tests/test_web_report.py`. Never point
+manual evidence submissions at a database containing data you need to preserve.

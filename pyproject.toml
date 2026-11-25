@@ -8,13 +8,26 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-service = ["fastapi>=0.115", "uvicorn>=0.34", "psycopg[binary]>=3.2", "sqlalchemy>=2.0", "alembic>=1.14"]
+service = [
+    "fastapi>=0.115",
+    "uvicorn>=0.34",
+    "psycopg[binary]>=3.2",
+    "sqlalchemy>=2.0",
+    "alembic>=1.14",
+    "jinja2>=3.1.6",
+]
 
 [project.scripts]
 haa-report = "analytics.reporting:app"
 
 [dependency-groups]
-dev = ["pytest>=8", "httpx>=0.28", "mypy>=1.15", "home-automation-analytics[service]"]
+dev = [
+    "pytest>=8",
+    "httpx>=0.28",
+    "mypy>=1.15",
+    "home-automation-analytics[service]",
+    "playwright>=1.65.2",
+]
 
 [build-system]
 requires = ["hatchling"]

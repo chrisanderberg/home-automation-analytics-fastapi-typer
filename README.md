@@ -185,3 +185,12 @@ The CLI keeps CSV validation and terminal presentation in separate modules,
 including sorting comparison rows by After rank. Saved CSV reports still need
 no service, database, or network. These calculation modules are also available
 to server-rendered reports under ADR 0005.
+
+### Browser report
+
+With the service running, open `/reports`. Select a control, then explicitly
+select an evaluation variant and choose Show report. Bookmark the resulting GET
+URL. Refresh loads current committed evidence; the page does not poll.
+The grid ranks all rankable combinations in that variant. Legends and complete
+diagnostics remain visible below it. Scores, evidence details, and comparison
+are not part of this page yet.
