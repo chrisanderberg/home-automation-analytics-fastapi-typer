@@ -182,6 +182,7 @@ def test_comparison_boundary_warnings_and_fresh_snapshot(live_service: str) -> N
             page.reload()
             assert page.locator('.rank').all_text_contents() == ['1', '1']
             assert all('only one transition direction observed' not in text for text in page.locator('ul').all_text_contents())
+            browser.close()
 
 
 def test_details_keep_exact_snapshot_and_scroll(live_service: str, tmp_path: Path) -> None:
