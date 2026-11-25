@@ -241,3 +241,18 @@ Browser regression setup uses the existing `TEST_DATABASE_URL` administrator
 connection and creates/drops a separate database per test. Run `uv run playwright
 install chromium` once, then `uv run pytest tests/test_web_report.py`. Never point
 manual evidence submissions at a database containing data you need to preserve.
+
+### Compact comparison
+
+Select a control, choose Compare variants, and use the keyboard to select Before
+and After. Submit, bookmark, and refresh; both selections should persist. Verify
+an unknown or other-control variant shows an error, and an empty registered
+variant shows no evidence and no common population, not agreement.
+
+With A containing Z/X/Y at 90/80/60 and B containing X/Y at 80/60, expect X/Y
+at ranks 1/2 on both sides, unchanged movement, and Z excluded as absent from B.
+With A ranks 1/1/1/4 and B ranks 1/2/2/2, the first row's two rank-1 colors must
+differ because the tie sizes differ. Movement must have no semantic color.
+Inspect desktop and narrow viewports: complete bordered rows remain horizontally
+scrollable with model identifiers visible; keyboard focus reaches the scroll area.
+Paired details are outside this compact-comparison ticket.

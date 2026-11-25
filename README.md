@@ -194,3 +194,11 @@ URL. Refresh loads current committed evidence; the page does not poll.
 The grid ranks all rankable combinations in that variant. Legends and complete
 diagnostics remain visible below it. Scores, evidence details, and comparison
 are not part of this page yet.
+
+Choose **Compare variants** on a control's report page and select explicit
+Before and After variants. For example,
+`/reports?control=room&mode=compare&before=baseline&after=candidate` is bookmarkable.
+Direction does not imply chronology. Comparison ranks use only combinations
+rankable on both sides; exclusions and warnings remain visible. Movement counts
+competition-rank places, while colors show each variant's relative tied-group
+position. Refresh loads current evidence for both variants in one snapshot.

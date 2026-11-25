@@ -5,6 +5,8 @@
 </style></head><body><main>
 <h1>Model performance report</h1>
 <form action="/reports" method="get"><label for="control">Control</label><select id="control" name="control"><option value="">Select a control</option>{% for id in controls %}<option value="{{ id }}" {% if id == control %}selected{% endif %}>{{ id }}</option>{% endfor %}</select><button>Select control</button></form>
+{% if control and not error %}<nav><a href="/reports?control={{ control | urlencode }}">One variant</a> | <a href="/reports?control={{ control | urlencode }}&mode=compare">Compare variants</a></nav>{% endif %}
+{% if mode == 'compare' %}{% include 'comparison.html' %}{% else %}
 {% if control and not error %}<form action="/reports" method="get"><input type="hidden" name="control" value="{{ control }}"><label for="variant">Evaluation variant</label><select id="variant" name="variant" required><option value="">Select a variant</option>{% for id in variants %}<option value="{{ id }}" {% if id == variant %}selected{% endif %}>{{ id }}</option>{% endfor %}</select><button>Show report</button></form>{% endif %}
 {% if error %}<p role="alert">{{ error }}</p>{% elif variant %}
 <section><h2>{{ control }} / {{ variant }}</h2>
@@ -13,4 +15,4 @@
 </tbody></table></div>{% else %}<p>No evidence for {{ variant }}.</p>{% endif %}
 <p>Ranks compare all rankable model-condition combinations in this variant. — means missing evidence. ? means observed but unrankable. ⚠ means only one transition direction observed; the rank remains valid.</p><p>{{ legend }}</p>
 <h2>Diagnostics</h2><ul>{% for row in rows if row.reasons %}<li>{{ row.model }} / {{ row.condition }} / {{ row.variant }}: {{ row.reasons | replace(';', '; ') }}</li>{% else %}<li>No warnings or unrankable evidence.</li>{% endfor %}</ul></section>{% else %}<p>Select a control and evaluation variant to view ranks.</p>{% endif %}
-</main></body></html>
+{% endif %}</main></body></html>

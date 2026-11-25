@@ -89,3 +89,97 @@ def test_grid_diagnostics_colors_and_refresh(live_service: str, tmp_path: Path) 
                 page.goto(live_service + '/reports?' + query)
                 assert message in page.inner_text('main')
             browser.close()
+
+
+def test_compact_common_population(live_service: str) -> None:
+    with httpx.Client(base_url=live_service) as client:
+        client.post('/controls', json={'id': 'room'})
+        for kind, ids in [('variants', ['a', 'b']), ('models', ['x', 'y', 'z']), ('conditions', ['day'])]:
+            for identifier in ids:
+                client.post(f'/controls/room/{kind}', json={'id': identifier})
+        for variant, model, score in [('a', 'z', 90), ('a', 'x', 80), ('a', 'y', 60), ('b', 'x', 80), ('b', 'y', 60)]:
+            assert client.post('/controls/room/observations', headers={'Idempotency-Key': variant + model}, json=dict(model=model, condition='day', variant=variant, acceptable_holding_ms=score, unacceptable_holding_ms=100-score, acceptable_to_unacceptable_transitions=1, unacceptable_to_acceptable_transitions=1)).status_code == 204
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        page = browser.new_page()
+        page.goto(live_service + '/reports?control=room&mode=compare&before=a&after=b')
+        assert page.get_by_role('table', name='Comparison ranks').locator('tbody tr').all_text_contents() == ['xday11=', 'yday22=']
+        assert 'z / day / After b: absent' in page.inner_text('main')
+        page.reload()
+        assert page.get_by_label('Before', exact=True).input_value() == 'a'
+        browser.close()
+
+
+def test_comparison_ties_movement_and_selection_errors(live_service: str, tmp_path: Path) -> None:
+    with httpx.Client(base_url=live_service) as client:
+        for control in ('room', 'other'):
+            assert client.post('/controls', json={'id': control}).status_code == 201
+        for kind, ids in [('variants', ['a', 'b', 'empty']), ('models', ['w', 'x', 'y', 'z', 'invalid']), ('conditions', ['day'])]:
+            for identifier in ids:
+                assert client.post(f'/controls/room/{kind}', json={'id': identifier}).status_code == 201
+        for variant, scores in [('a', [90, 90, 90, 10]), ('b', [90, 50, 50, 50])]:
+            for model, score in zip(['w', 'x', 'y', 'z'], scores):
+                assert client.post('/controls/room/observations', headers={'Idempotency-Key': variant + model}, json=dict(model=model, condition='day', variant=variant, acceptable_holding_ms=score, unacceptable_holding_ms=100-score, acceptable_to_unacceptable_transitions=1, unacceptable_to_acceptable_transitions=1)).status_code == 204
+        assert client.post('/controls/room/observations', headers={'Idempotency-Key': 'invalid'}, json=dict(model='invalid', condition='day', variant='a', acceptable_holding_ms=0, unacceptable_holding_ms=1, acceptable_to_unacceptable_transitions=0, unacceptable_to_acceptable_transitions=0)).status_code == 204
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        page = browser.new_page()
+        page.goto(live_service + '/reports?control=room')
+        page.get_by_role('link', name='Compare variants').click()
+        assert page.get_by_role('table').count() == 0
+        page.get_by_label('Before', exact=True).select_option('a')
+        page.get_by_label('After', exact=True).focus()
+        page.keyboard.press('b')
+        page.keyboard.press('Enter')
+        page.get_by_role('button', name='Compare variants').click()
+        table = page.get_by_role('table', name='Comparison ranks')
+        assert table.locator('tbody tr').all_text_contents() == ['wday11=', 'xday12↓1', 'yday12↓1', 'zday42↑2']
+        colors = table.locator('tbody tr').first.locator('.rank')
+        assert colors.nth(0).evaluate('(e) => getComputedStyle(e).backgroundColor') == 'rgb(191, 255, 0)'
+        assert colors.nth(1).evaluate('(e) => getComputedStyle(e).backgroundColor') == 'rgb(63, 255, 0)'
+        assert 'invalid / day / Before a: zero acceptable holding duration; no user-initiated transitions' in page.inner_text('main')
+        page.reload()
+        assert page.get_by_label('After', exact=True).input_value() == 'b'
+        for width, name in [(375, 'narrow'), (1440, 'desktop')]:
+            page.set_viewport_size({'width': width, 'height': 900})
+            page.locator('.scroll').focus()
+            page.keyboard.press('ArrowRight')
+            assert page.locator('.scroll').evaluate('(e) => e === document.activeElement')
+            page.screenshot(path=tmp_path / f'comparison-{name}.png', full_page=True)
+        for query, message in [
+            ('control=other&mode=compare&before=a&after=b', 'Unknown evaluation variant'),
+            ('control=room&mode=compare&before=a&after=unknown', 'Unknown evaluation variant'),
+            ('control=room&mode=compare&before=a&after=empty', 'No common rankable population'),
+            ('mode=compare&before=a', 'Select a control before an evaluation variant'),
+        ]:
+            page.goto(live_service + '/reports?' + query)
+            assert message in page.inner_text('main')
+        browser.close()
+
+
+def test_comparison_boundary_warnings_and_fresh_snapshot(live_service: str) -> None:
+    with httpx.Client(base_url=live_service) as client:
+        assert client.post('/controls', json={'id': 'room'}).status_code == 201
+        for kind, ids in [('variants', ['a', 'b']), ('models', ['x']), ('conditions', ['day'])]:
+            for identifier in ids:
+                assert client.post(f'/controls/room/{kind}', json={'id': identifier}).status_code == 201
+        def submit(variant: str, au: int, ua: int, key: str) -> None:
+            assert client.post('/controls/room/observations', headers={'Idempotency-Key': key}, json=dict(model='x', condition='day', variant=variant, acceptable_holding_ms=1, unacceptable_holding_ms=1, acceptable_to_unacceptable_transitions=au, unacceptable_to_acceptable_transitions=ua)).status_code == 204
+        submit('a', 0, 1, 'a')
+        submit('b', 1, 0, 'b')
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            page = browser.new_page()
+            page.goto(live_service + '/reports?control=room&mode=compare&before=a&after=b')
+            assert page.locator('.rank').all_text_contents() == ['1 ⚠', '1 ⚠']
+            for rank in page.locator('.rank').all():
+                assert rank.evaluate('(e) => getComputedStyle(e).backgroundColor') == 'rgb(255, 255, 0)'
+            for label in ('Before a', 'After b'):
+                assert f'x / day / {label}: only one transition direction observed' in page.inner_text('main')
+            submit('a', 1, 0, 'update-a')
+            submit('b', 0, 1, 'update-b')
+            assert page.locator('.rank').all_text_contents() == ['1 ⚠', '1 ⚠']
+            page.reload()
+            assert page.locator('.rank').all_text_contents() == ['1', '1']
+            assert all('only one transition direction observed' not in text for text in page.locator('ul').all_text_contents())
+            browser.close()
