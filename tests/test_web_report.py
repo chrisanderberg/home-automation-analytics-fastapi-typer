@@ -309,3 +309,132 @@ def test_paired_evidence_snapshot_and_exclusions(live_service: str, tmp_path: Pa
             assert excluded.locator('.rank').count() == 0
             assert '100.000000' in excluded.inner_text()
             browser.close()
+
+
+@pytest.mark.parametrize(('values', 'expected'), [
+    ([4, 3, 2, 1], [(1, '63, 255, 0'), (2, '191, 255, 0'), (3, '255, 191, 0'), (4, '255, 63, 0')]),
+    ([4, 4, 1, 1], [(1, '127, 255, 0')] * 2 + [(3, '255, 127, 0')] * 2),
+    ([4, 4, 4, 1], [(1, '191, 255, 0')] * 3 + [(4, '255, 63, 0')]),
+    ([4, 1, 1, 1], [(1, '63, 255, 0')] + [(2, '255, 191, 0')] * 3),
+    ([1, 1, 1, 1], [(1, '255, 255, 0')] * 4),
+    ([1], [(1, '255, 255, 0')]),
+])
+def test_browser_midpoint_associations(live_service: str, values: list[int], expected: list[tuple[int, str]]) -> None:
+    with httpx.Client(base_url=live_service) as client:
+        assert client.post('/controls', json={'id': 'matrix'}).status_code == 201
+        for kind, identifiers in [('variants', ['a', 'b']), ('conditions', ['day']), ('models', [f'm{i}' for i in range(len(values))])]:
+            for identifier in identifiers:
+                assert client.post(f'/controls/matrix/{kind}', json={'id': identifier}).status_code == 201
+        for variant in ('a', 'b'):
+            for i, value in enumerate(values):
+                assert client.post('/controls/matrix/observations', headers={'Idempotency-Key': f'{variant}{i}'}, json=dict(model=f'm{i}', condition='day', variant=variant, acceptable_holding_ms=value, unacceptable_holding_ms=1, acceptable_to_unacceptable_transitions=1, unacceptable_to_acceptable_transitions=1)).status_code == 204
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        page = browser.new_page(reduced_motion='reduce')
+        for query, copies in [('variant=a', 1), ('mode=compare&before=a&after=b', 2)]:
+            page.goto(live_service + '/reports?control=matrix&' + query)
+            page.get_by_text('Scores', exact=True).focus()
+            page.keyboard.press('Enter')
+            for i, (rank, color) in enumerate(expected):
+                rows = page.get_by_role('row').filter(has=page.get_by_role('rowheader', name=f'm{i}', exact=True))
+                cells = rows.locator('.rank')
+                assert cells.all_text_contents() == [str(rank)] * (copies * 2)
+                for cell in cells.all():
+                    assert cell.evaluate('(e) => getComputedStyle(e).backgroundColor') == f'rgb({color})'
+            for width in (375, 240):
+                page.set_viewport_size({'width': width, 'height': 700})
+                region = page.get_by_role('region', name='Scores: compared' if copies == 2 else 'Scores', exact=True)
+                region.focus()
+                page.keyboard.press('End')
+                page.keyboard.press('ArrowRight')
+                page.wait_for_function('(e) => e.scrollLeft > 0', arg=region.element_handle())
+                assert region.evaluate('(e) => e.scrollWidth > e.clientWidth')
+            assert page.evaluate('matchMedia("(prefers-reduced-motion: reduce)").matches')
+        browser.close()
+
+
+def test_concurrent_public_writes_preserve_report_consistency(live_service: str) -> None:
+    # Writes alternate a then b, so any committed snapshot has a == b or a == b+1.
+    # Each write changes all four counters together, retaining exactly 50% scores.
+    with httpx.Client(base_url=live_service) as client:
+        assert client.post('/controls', json={'id': 'concurrent'}).status_code == 201
+        for kind, identifiers in [('variants', ['a', 'b']), ('models', ['model']), ('conditions', ['day'])]:
+            for identifier in identifiers:
+                assert client.post(f'/controls/concurrent/{kind}', json={'id': identifier}).status_code == 201
+        def submit(variant: str, key: str) -> None:
+            assert client.post('/controls/concurrent/observations', headers={'Idempotency-Key': key}, json=dict(model='model', condition='day', variant=variant, acceptable_holding_ms=1, unacceptable_holding_ms=1, acceptable_to_unacceptable_transitions=1, unacceptable_to_acceptable_transitions=1)).status_code == 204
+        for variant in ('a', 'b'):
+            submit(variant, variant)
+        stop = threading.Event()
+        failures: list[Exception] = []
+        def write() -> None:
+            try:
+                for index in range(1000):
+                    if stop.is_set():
+                        break
+                    for variant in ('a', 'b'):
+                        submit(variant, f'{index}-{variant}')
+            except Exception as error:
+                failures.append(error)
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            page = browser.new_page()
+            writer = threading.Thread(target=write)
+            writer.start()
+            observed: set[int] = set()
+            try:
+                for _ in range(12):
+                    page.goto(live_service + '/reports?control=concurrent&mode=compare&before=a&after=b')
+                    assert page.get_by_role('table', name='Comparison ranks').locator('tbody tr').all_text_contents() == ['modelday11=']
+                    for title in ('Scores', 'Evidence'):
+                        page.get_by_text(title, exact=True).click()
+                    assert page.get_by_role('table', name='Scores: compared').locator('tbody td').all_text_contents() == ['day', '1', '1', '50.000000', '50.000000', '+0.000000', '50.000000', '50.000000']
+                    counters = page.get_by_role('table', name='Evidence: compared').locator('tbody td').all_text_contents()[1:]
+                    a, b = int(counters[0]), int(counters[1])
+                    assert counters == [str(a), str(b)] * 4
+                    assert a in (b, b + 1)
+                    observed.add(a)
+                    assert all('only one transition direction' not in text for text in page.locator('ul').all_text_contents())
+                assert len(observed) > 1
+            finally:
+                stop.set()
+                writer.join(timeout=10)
+                browser.close()
+            assert not writer.is_alive()
+            assert not failures
+
+
+def test_export_cli_browser_rounded_unequal_parity(live_service: str, tmp_path: Path) -> None:
+    import os
+    import subprocess
+
+    with httpx.Client(base_url=live_service) as client:
+        assert client.post('/controls', json={'id': 'precision'}).status_code == 201
+        for kind, identifiers in [('variants', ['v']), ('models', ['A', 'Z']), ('conditions', ['c'])]:
+            for identifier in identifiers:
+                assert client.post(f'/controls/precision/{kind}', json={'id': identifier}).status_code == 201
+        for model, ua in [('A', 1000000000000), ('Z', 1000000000001)]:
+            assert client.post('/controls/precision/observations', headers={'Idempotency-Key': model}, json=dict(model=model, condition='c', variant='v', acceptable_holding_ms=9223372036854775807, unacceptable_holding_ms=9223372036854775807, acceptable_to_unacceptable_transitions=1000000000000, unacceptable_to_acceptable_transitions=ua)).status_code == 204
+        response = client.get('/controls/precision/data.csv')
+        assert response.status_code == 200
+        source = tmp_path / 'evidence.csv'
+        source.write_text(response.text)
+    env = {key: value for key, value in os.environ.items() if key not in ('DATABASE_URL', 'TEST_DATABASE_URL')}
+    env['COLUMNS'] = '240'
+    cli = subprocess.run(['haa-report', 'view', str(source), 'v', '--details'], env=env, capture_output=True, text=True, check=True).stdout
+    rows = [[cell.strip() for cell in line.split('│')[1:-1]] for line in cli.splitlines() if line.startswith('│')]
+    assert ['Z', 'c', '1', '50.000000', '50.000000'] in rows
+    assert ['A', 'c', '2', '50.000000', '50.000000'] in rows
+    assert '9223372036854775807' in cli
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        page = browser.new_page()
+        page.goto(live_service + '/reports?control=precision&variant=v')
+        page.get_by_text('Scores', exact=True).click()
+        page.get_by_text('Evidence', exact=True).click()
+        for model, rank in [('A', '2'), ('Z', '1')]:
+            row = page.get_by_role('table', name='Scores for v').get_by_role('row').filter(has=page.get_by_role('rowheader', name=model, exact=True))
+            assert row.locator('td').all_text_contents() == ['c', 'v', rank, '50.000000', '50.000000']
+            evidence = page.get_by_role('table', name='Evidence for v').get_by_role('row').filter(has=page.get_by_role('rowheader', name=model, exact=True))
+            assert evidence.locator('td').nth(2).inner_text() == '9223372036854775807'
+        browser.close()

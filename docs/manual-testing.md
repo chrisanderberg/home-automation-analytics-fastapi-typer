@@ -281,3 +281,25 @@ Submit new evidence after loading the report, then open disclosures. No request
 or value change should occur until refresh. Inspect at desktop and 375px widths;
 focus and horizontally scroll each bordered table to reach all paired columns.
 Check warnings and exclusion reasons remain visible with disclosures closed.
+
+### Integrated parity and concurrent evidence
+
+Run `uv run pytest` with `TEST_DATABASE_URL` pointing at a disposable PostgreSQL
+administrator database, then `uv run mypy src tests migrations`. The browser
+matrix checks all six tied-group midpoint examples above by model and condition
+in compact and detail ranks, for standalone and paired reports. Repeat keyboard
+scrolling at 375px and 240px with reduced motion enabled.
+
+For precision parity, submit equal maximum signed 64-bit holding counters,
+AU=1000000000000, and UA=1000000000000 for A or 1000000000001 for Z.
+Export `/controls/<control>/data.csv` and run `haa-report view evidence.csv v
+--details`. Both displayed stationary scores are 50.000000, but Z ranks 1 and
+A ranks 2. The browser must retain those ranks and all counter digits.
+
+The concurrent browser regression alternates public writes to variants a then b.
+Each write adds one to all four counters. Every report must show four identical
+counters within each variant, a equal to b or b+1 across variants, 50.000000
+scores, ranks 1/1, unchanged movement, and no diagnostic warnings. Successive
+reports must observe progress. This is a repeatable externally observable
+consistency check during writes, not a forced database interleaving or proof of
+snapshot isolation. Separate public writes are separate commits; a=b+1 is valid.
