@@ -256,3 +256,14 @@ differ because the tie sizes differ. Movement must have no semantic color.
 Inspect desktop and narrow viewports: complete bordered rows remain horizontally
 scrollable with model identifiers visible; keyboard focus reaches the scroll area.
 Paired details are outside this compact-comparison ticket.
+
+
+### Single-variant details
+
+Scores and Evidence start collapsed beneath the grid and diagnostics. Tab to each
+summary and press Enter or Space. Check six-decimal percentages, exact counters,
+N/A for unavailable metrics, and matching grid/detail rank colors and warnings.
+Submit evidence after loading the page, then open details: values must remain
+unchanged until refresh. At 375px width, focus each table region and scroll right
+to read full long identifiers and counters. Check that diagnostics stay visible
+when both disclosures are closed.

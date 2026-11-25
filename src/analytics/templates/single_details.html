@@ -1,0 +1,12 @@
+{% for title, fields in [
+  ('Scores', [('rank', 'Rank'), ('stationary_acceptability_pct', 'Stationary acceptability (%)'), ('observed_acceptability_pct', 'Observed acceptability (%)')]),
+  ('Evidence', [('acceptable_holding_ms', 'Acceptable holding duration (ms)'), ('unacceptable_holding_ms', 'Unacceptable holding duration (ms)'), ('acceptable_to_unacceptable_transitions', 'Acceptable → unacceptable user-initiated transitions'), ('unacceptable_to_acceptable_transitions', 'Unacceptable → acceptable user-initiated transitions')])
+] %}
+<details class="single-details">
+<summary>{{ title }}</summary>
+<div class="scroll" tabindex="0" role="region" aria-label="{{ title }}">
+<table><caption>{{ title }} for {{ variant }}</caption>
+<thead><tr><th scope="col">Model</th><th scope="col">Condition</th><th scope="col">Evaluation variant</th>{% for key, label in fields %}<th scope="col">{{ label }}</th>{% endfor %}</tr></thead>
+<tbody>{% for row in rows %}<tr><th scope="row">{{ row.model }}</th><td>{{ row.condition }}</td><td>{{ row.variant }}</td>{% for key, label in fields %}<td>{% if key == 'rank' and row.rank %}<span class="rank" style="background-color:{{ colors[row.rank] }}">{{ row.rank }}{% if row.status == 'one_direction_only' %} ⚠{% endif %}</span>{% else %}{{ row[key] or 'N/A' }}{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody>
+</table></div></details>
+{% endfor %}

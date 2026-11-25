@@ -79,9 +79,9 @@ def test_grid_diagnostics_colors_and_refresh(live_service: str, tmp_path: Path) 
             assert table.get_by_role('row').filter(has=page.get_by_role('rowheader', name='best', exact=True)).locator('.rank').inner_text() == '2'
             page.set_viewport_size({'width': 375, 'height': 700})
             page.emulate_media(reduced_motion='reduce')
-            page.locator('.scroll').focus()
+            page.get_by_role('region', name='Ranking grid').focus()
             page.keyboard.press('ArrowRight')
-            assert page.locator('.scroll').evaluate('(e) => e === document.activeElement')
+            assert page.get_by_role('region', name='Ranking grid').evaluate('(e) => e === document.activeElement')
             page.screenshot(path=tmp_path / 'single-variant-narrow.png', full_page=True)
             page.set_viewport_size({'width': 1440, 'height': 900})
             page.screenshot(path=tmp_path / 'single-variant-desktop.png', full_page=True)
@@ -182,4 +182,65 @@ def test_comparison_boundary_warnings_and_fresh_snapshot(live_service: str) -> N
             page.reload()
             assert page.locator('.rank').all_text_contents() == ['1', '1']
             assert all('only one transition direction observed' not in text for text in page.locator('ul').all_text_contents())
+
+
+def test_details_keep_exact_snapshot_and_scroll(live_service: str, tmp_path: Path) -> None:
+    model = 'model-' + 'long-identifier-' * 8
+    fields = ['acceptable_holding_ms', 'unacceptable_holding_ms', 'acceptable_to_unacceptable_transitions', 'unacceptable_to_acceptable_transitions']
+    with httpx.Client(base_url=live_service) as client:
+        assert client.post('/controls', json={'id': 'details'}).status_code == 201
+        for kind, ids in [('variants', ['baseline']), ('models', [model, 'zero', 'invalid', 'partial', 'unused']), ('conditions', ['day'])]:
+            for identifier in ids:
+                assert client.post(f'/controls/details/{kind}', json={'id': identifier}).status_code == 201
+        def submit(name: str, values: tuple[int, int, int, int], key: str) -> None:
+            assert client.post('/controls/details/observations', headers={'Idempotency-Key': key}, json=dict(model=name, condition='day', variant='baseline', **dict(zip(fields, values)))).status_code == 204
+        submit(model, (9007199254740993, 9007199254740993, 0, 9007199254740993), 'large')
+        submit('zero', (1, 1, 1, 0), 'zero')
+        submit('invalid', (0, 0, 1, 0), 'invalid')
+        submit('partial', (0, 10, 0, 0), 'partial')
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            page = browser.new_page()
+            page.goto(live_service + '/reports?control=details&variant=baseline')
+            assert page.locator('details').count() == 2
+            assert page.locator('details[open]').count() == 0
+            requests: list[str] = []
+            page.on('request', lambda request: requests.append(request.url))
+            submit(model, (0, 0, 9007199254740993, 0), 'update')
+            for title in ('Scores', 'Evidence'):
+                page.get_by_text(title, exact=True).focus()
+                page.keyboard.press('Enter')
+            assert requests == []
+            scores = page.get_by_role('table', name='Scores for baseline')
+            evidence = page.get_by_role('table', name='Evidence for baseline')
+            row = scores.get_by_role('row').filter(has=page.get_by_role('rowheader', name=model, exact=True))
+            assert row.locator('td').all_text_contents() == ['day', 'baseline', '1 ⚠', '100.000000', '50.000000']
+            for name in (model, 'zero'):
+                grid_rank = page.get_by_role('region', name='Ranking grid').get_by_role('row').filter(has=page.get_by_role('rowheader', name=name, exact=True)).locator('.rank')
+                detail_rank = scores.get_by_role('row').filter(has=page.get_by_role('rowheader', name=name, exact=True)).locator('.rank')
+                assert detail_rank.inner_text() == grid_rank.inner_text()
+                assert detail_rank.evaluate('(e) => getComputedStyle(e).backgroundColor') == grid_rank.evaluate('(e) => getComputedStyle(e).backgroundColor')
+            assert scores.get_by_role('row').filter(has=page.get_by_role('rowheader', name='zero', exact=True)).locator('td').all_text_contents() == ['day', 'baseline', '2 ⚠', '0.000000', '50.000000']
+            invalid = scores.get_by_role('row').filter(has=page.get_by_role('rowheader', name='invalid', exact=True))
+            assert invalid.locator('td').all_text_contents() == ['day', 'baseline', 'N/A', 'N/A', 'N/A']
+            assert invalid.locator('.rank').count() == 0
+            assert scores.get_by_role('row').filter(has=page.get_by_role('rowheader', name='partial', exact=True)).locator('td').all_text_contents() == ['day', 'baseline', 'N/A', 'N/A', '0.000000']
+            assert scores.get_by_role('rowheader', name='unused', exact=True).count() == 0
+            assert evidence.get_by_role('rowheader', name='unused', exact=True).count() == 0
+            assert evidence.get_by_role('row').filter(has=page.get_by_role('rowheader', name=model, exact=True)).locator('td').all_text_contents() == ['day', 'baseline', '9007199254740993', '9007199254740993', '0', '9007199254740993']
+            assert 'invalid / day / baseline: zero acceptable holding duration; zero unacceptable holding duration' in page.locator('section > ul').inner_text()
+            page.screenshot(path=tmp_path / 'details-desktop.png', full_page=True)
+            page.set_viewport_size({'width': 375, 'height': 700})
+            for title in ('Scores', 'Evidence'):
+                region = page.get_by_role('region', name=title, exact=True)
+                assert region.evaluate('(e) => e.scrollWidth > e.clientWidth')
+                region.focus()
+                page.keyboard.press('ArrowRight')
+                page.wait_for_function('(label) => document.querySelector(`[aria-label="${label}"]`).scrollLeft > 0', arg=title)
+                assert region.evaluate('(e) => e.scrollLeft > 0')
+                assert region.get_by_role('rowheader', name=model, exact=True).inner_text() == model
+            page.screenshot(path=tmp_path / 'details-narrow.png', full_page=True)
+            page.reload()
+            page.get_by_text('Scores', exact=True).click()
+            assert row.locator('td').all_text_contents() == ['day', 'baseline', '1', '50.000000', '50.000000']
             browser.close()
