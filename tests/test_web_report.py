@@ -1,4 +1,5 @@
 from collections.abc import Iterator
+from pathlib import Path
 import socket
 import threading
 
@@ -46,7 +47,7 @@ def test_select_and_restore_empty_variant(live_service: str) -> None:
         browser.close()
 
 
-def test_grid_diagnostics_colors_and_refresh(live_service: str) -> None:
+def test_grid_diagnostics_colors_and_refresh(live_service: str, tmp_path: Path) -> None:
     with httpx.Client(base_url=live_service) as client:
         for control in ('room', 'other'):
             assert client.post('/controls', json={'id': control}).status_code == 201
@@ -81,9 +82,9 @@ def test_grid_diagnostics_colors_and_refresh(live_service: str) -> None:
             page.locator('.scroll').focus()
             page.keyboard.press('ArrowRight')
             assert page.locator('.scroll').evaluate('(e) => e === document.activeElement')
-            page.screenshot(path='/tmp/single-variant-narrow.png', full_page=True)
+            page.screenshot(path=tmp_path / 'single-variant-narrow.png', full_page=True)
             page.set_viewport_size({'width': 1440, 'height': 900})
-            page.screenshot(path='/tmp/single-variant-desktop.png', full_page=True)
+            page.screenshot(path=tmp_path / 'single-variant-desktop.png', full_page=True)
             for query, message in [('control=other&variant=baseline', 'Unknown evaluation variant'), ('control=missing', 'Unknown control'), ('control=room&variant=empty', 'No evidence')]:
                 page.goto(live_service + '/reports?' + query)
                 assert message in page.inner_text('main')
