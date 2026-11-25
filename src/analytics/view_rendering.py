@@ -1,6 +1,7 @@
 """Terminal presentation for the standalone variant view."""
 import sys
 
+from analytics.calculations import REPORT_FIELDS
 from analytics.rank_colors import LEGEND, rank_colors
 
 from rich.cells import cell_len
@@ -10,8 +11,6 @@ from rich.text import Text
 
 
 def render_view(variant: str, rows: list[list[str]], details: bool) -> None:
-    from analytics.reporting import REPORT_FIELDS
-
     console = Console(highlight=False, force_terminal=None if sys.stdout.isatty() else False)
     console.print(Text(f'Variant: {variant}\nGlobal ranks cover all rankable model-condition combinations within this variant.'))
     if not rows:

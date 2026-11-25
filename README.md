@@ -174,3 +174,14 @@ text, including when color-forcing environment variables are set. Narrow reports
 wrap identifiers and split detail metrics while keeping each comparison pair
 and the stationary-score change together. Extremely narrow output may exceed the
 terminal width to preserve complete values.
+
+### Shared report calculations
+
+`analytics.calculations` owns the evidence model, exact stationary and observed
+acceptability calculations, diagnostics, competition ranking, and common-population
+comparison. It uses only the Python standard library and performs no I/O.
+`analytics.rank_colors` supplies the shared tied-group midpoint colors.
+The CLI keeps CSV validation and terminal presentation in separate modules,
+including sorting comparison rows by After rank. Saved CSV reports still need
+no service, database, or network. These calculation modules are also available
+to server-rendered reports under ADR 0005.
