@@ -119,5 +119,3 @@ def comparison(rows: list[Evidence], left: str, right: str) -> list[dict[str, st
         result['exclusion_reasons'] = ';'.join(exclusions)
         output.append(result)
     return output
-
-

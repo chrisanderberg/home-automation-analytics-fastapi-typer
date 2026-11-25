@@ -51,3 +51,8 @@ service tests were run because this slice adds neither browser behavior nor
 persistence changes. No known gaps within ticket 01. Later tickets remain
 outside this implementation. Next action: merge this branch into the integration
 branch before starting dependent browser work.
+
+Integration verification correction: the committed diff exposed an extra EOF
+blank line. Removed it and checked `git diff --check 93c7efd` against the full
+change; the earlier bare check covered only uncommitted changes. No behavioral
+code changed.
