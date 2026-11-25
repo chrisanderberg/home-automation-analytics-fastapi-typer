@@ -1,5 +1,6 @@
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Literal
 import socket
 import threading
 
@@ -437,4 +438,71 @@ def test_export_cli_browser_rounded_unequal_parity(live_service: str, tmp_path: 
             assert row.locator('td').all_text_contents() == ['c', 'v', rank, '50.000000', '50.000000']
             evidence = page.get_by_role('table', name='Evidence for v').get_by_role('row').filter(has=page.get_by_role('rowheader', name=model, exact=True))
             assert evidence.locator('td').nth(2).inner_text() == '9223372036854775807'
+        browser.close()
+
+
+def test_layout_values_remain_exposed_by_keyboard(live_service: str, tmp_path: Path) -> None:
+    model = 'model-' + 'identifier-' * 10
+    with httpx.Client(base_url=live_service) as client:
+        assert client.post('/controls', json={'id': 'layout'}).status_code == 201
+        for kind, identifiers in [('variants', ['before', 'after']), ('models', [model, 'invalid']), ('conditions', ['day'])]:
+            for identifier in identifiers:
+                assert client.post(f'/controls/layout/{kind}', json={'id': identifier}).status_code == 201
+        for variant in ('before', 'after'):
+            for name, amount in [(model, 9007199254740993), ('invalid', 0)]:
+                assert client.post('/controls/layout/observations', headers={'Idempotency-Key': variant + name}, json=dict(model=name, condition='day', variant=variant, acceptable_holding_ms=amount, unacceptable_holding_ms=amount, acceptable_to_unacceptable_transitions=0, unacceptable_to_acceptable_transitions=1)).status_code == 204
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        page = browser.new_page(reduced_motion='reduce')
+        for mode, query in [('single', 'variant=before'), ('compare', 'mode=compare&before=before&after=after')]:
+            for width in (1440, 375, 240):
+                page.set_viewport_size({'width': width, 'height': 900})
+                page.goto(live_service + '/reports?control=layout&' + query)
+                for state in ('closed', 'open'):
+                    if state == 'open':
+                        for title in ('Scores', 'Evidence'):
+                            page.get_by_text(title, exact=True).focus()
+                            page.keyboard.press('Enter')
+                    page.screenshot(path=tmp_path / f'{mode}-{width}-{state}.png', full_page=True)
+                    assert all(item.is_visible() for item in page.locator('section > ul').all())
+                    assert 'zero acceptable holding duration' in page.inner_text('main')
+                    for region in page.get_by_role('region').all():
+                        if not region.is_visible():
+                            continue
+                        region.focus()
+                        page.keyboard.press('ArrowRight')
+                        if region.evaluate('(e) => e.scrollWidth > e.clientWidth'):
+                            page.wait_for_function('(e) => e.scrollLeft > 0', arg=region.element_handle())
+                        # Each complete cell must be reachable without a sticky identifier covering it.
+                        for cell in region.locator('tbody tr').filter(has=page.get_by_role('rowheader', name=model, exact=True)).locator('td').all():
+                            cell.scroll_into_view_if_needed()
+                            assert cell.evaluate("""e => {
+                                const r = e.getBoundingClientRect();
+                                const container = e.closest('[role=region]').getBoundingClientRect();
+                                const x = Math.max(r.left, container.left) + 4;
+                                const y = r.top + r.height / 2;
+                                return e.contains(document.elementFromPoint(x, y));
+                            }""")
+                    page.screenshot(path=tmp_path / f'{mode}-{width}-{state}-scrolled.png', full_page=True)
+                for title in ('Scores', 'Evidence'):
+                    page.get_by_text(title, exact=True).focus()
+                    page.keyboard.press('Space')
+                assert page.locator('details[open]').count() == 0
+        # Observe actual cross-document transition events, including a positive control.
+        page.add_init_script("""
+            window.motionEvents = [];
+            addEventListener('pagereveal', event => {
+                window.motionEvents.push(Boolean(event.viewTransition));
+            });
+        """)
+        preferences: list[tuple[Literal['no-preference', 'reduce'], bool]] = [('no-preference', True), ('reduce', False)]
+        for preference, expected in preferences:
+            page.emulate_media(reduced_motion=preference)
+            page.goto(live_service + '/reports?control=layout&variant=before')
+            page.get_by_role('link', name='Compare variants', exact=True).focus()
+            page.keyboard.press('Enter')
+            page.wait_for_function('window.motionEvents.length > 0')
+            assert page.evaluate('window.motionEvents.includes(true)') is expected
+            if preference == 'reduce':
+                assert page.evaluate('document.getAnimations().length') == 0
         browser.close()

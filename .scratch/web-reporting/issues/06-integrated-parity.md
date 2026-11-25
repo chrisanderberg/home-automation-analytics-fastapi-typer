@@ -9,8 +9,8 @@ Blocked by: 05: Inspect paired comparison scores and evidence.
 - [x] Exercise complete browser workflows through the real service with disposable PostgreSQL: control and mode selection, variant selection, bookmark restoration, refresh after new observations, and disclosure interaction. Validate consistent report results when evidence changes around a request, including both comparison variants and all sections.
 - [x] Verify CLI/browser analytical parity with independent examples through public interfaces rather than helper-level assertions: exact scores and ties, rounded-but-unequal values, one-direction warnings, all unrankability reasons, exclusions, movement, signed percentage-point changes, and exact large counters.
 - [x] Check rank colors by model/condition/variant across compact and detail views. Cover unique ranks, two tied pairs, three-way top/bottom ties, all-tied and singleton populations, and variant tie groups of different sizes. Use the parent specification's expected midpoint positions; an unordered set of colors is insufficient.
-- [ ] Verify complete identifiers, numbers, paired metric headers, and stationary-change associations at desktop and realistic/extreme narrow widths. Confirm horizontal scrolling exposes every value without truncation or card conversion.
-- [ ] Verify keyboard selectors, disclosures and scrolling, text-based interpretation without color, visible diagnostics, and reduced-motion behavior. Visually inspect representative standalone/comparison reports with details open and closed.
+- [x] Verify complete identifiers, numbers, paired metric headers, and stationary-change associations at desktop and realistic/extreme narrow widths. Confirm horizontal scrolling exposes every value without truncation or card conversion.
+- [x] Verify keyboard selectors, disclosures and scrolling, text-based interpretation without color, visible diagnostics, and reduced-motion behavior. Visually inspect representative standalone/comparison reports with details open and closed.
 - [x] Run the relevant integrated service/CLI/browser suite and strict type checking, including offline CLI execution without service/database/network dependence. Record actual commands, results, and any gaps rather than inheriting historical validation claims.
 - [x] Complete the usage and manual verification guide covering selection URLs, refresh semantics, snapshots, marker meanings, shared-population ranks, exact values, exclusions, colors, narrow layouts, and expected results.
 - [ ] Complete required local reviews against the fixed implementation baseline, distinguishing Standards and Spec findings and their disposition. Record a CodeRabbit result only if actually requested and executed; configuration or local review is not a substitute.
@@ -71,3 +71,58 @@ Starlette/httpx deprecation warning. `uv run mypy src tests migrations` passed
 28 files. The CLI parity subprocess removes database configuration and consumes
 the saved public export. No network-denial sandbox was used for that subprocess;
 existing offline CLI regressions also passed in the full run.
+
+### Layout/accessibility handoff, 2026-11-25
+
+Scope: only the two remaining layout/accessibility items. Implementation is the
+commit containing this note, `fix: expose report values beyond long identifiers`.
+Required baseline 93e38511d3ffec9dfaefccc5436b9fe58ffdfe13 is an ancestor.
+`git merge web-reporting-integration` reported already up to date.
+
+A public-browser regression reproduced numeric cells hidden behind a long sticky
+model identifier after horizontal scrolling. Removed sticky row-header positioning
+so complete identifiers and numeric cells scroll together. Column headers remain
+sticky vertically. The regression failed before the CSS change and passed after it.
+No private mocks, direct SQL, persistence changes, or credentials were introduced.
+
+Verification uses existing real-service and per-test disposable PostgreSQL fixtures.
+Created a separate cluster with PostgreSQL 18 initdb and pg_ctl, trust authentication
+on loopback port 55489. Existing persistent clusters were untouched. Commands:
+- `uv sync`
+- `TEST_DATABASE_URL=postgresql://$USER@127.0.0.1:55489/postgres uv run pytest tests/test_web_report.py -k layout_values -q --basetemp=/tmp/layout-red`
+- Same targeted command with basetemp /tmp/layout-final: one passed.
+- `TEST_DATABASE_URL=postgresql://$USER@127.0.0.1:55489/postgres uv run pytest tests/test_web_report.py -q --basetemp=/tmp/layout-suite`
+- `uv run mypy src tests migrations`
+- `git diff --check`
+
+Inspected via view_image all twelve screenshots in
+/tmp/layout-final/test_layout_values_remain_expo0:
+single and compare, each at 1440, 375, 240 pixels, each open and closed.
+Filenames follow `{single,compare}-{1440,375,240}-{open,closed}.png`.
+Diagnostics wrap and remain outside disclosures; focus outlines are visible.
+Tables retain borders, headers and rows, with overflow exposing full values rather
+than ellipses or cards. Exact large counters, paired variant metric headers and
+signed stationary changes are also checked by the existing public browser suite.
+The new regression hit-tests exposed cells after scrolling to catch identifier
+occlusion. ArrowRight scrolls focused regions; Enter opens disclosures and Space
+closes them. Existing browser tests exercise keyboard selectors. Text ranks,
+warning markers, N/A, movement explanation and diagnostic reasons supply
+interpretation without relying on rank colors.
+
+Actual reduced-motion verification observes pagereveal.viewTransition during
+keyboard link navigation: a transition exists with no-preference, and none exists
+with reduce. The reduced-motion destination has zero active document animations.
+This is a positive-control behavioral check, not just matchMedia emulation.
+
+Self-review against the required baseline: Standards, no identified violations;
+Spec, the demonstrated occlusion is fixed. Independent Standards/Spec review stays
+pending for the parent. No CodeRabbit, PR, publishing, or subagents.
+Limits: Chromium only; no screen-reader or physical mobile-device audit.
+Next action: parent integrates this commit and performs independent review.
+
+Final results: 16 browser tests passed in 36.65s. Strict mypy passed 28 files
+after adding the required Literal annotation for motion preferences. Diff whitespace
+check passed. Also inspected six open-scrolled screenshots from /tmp/layout-suite,
+one per mode and width. No full service/CLI suite rerun for this CSS-only fix;
+the browser suite includes public export/CLI parity. Temporary screenshot paths are
+verification artifacts, not deployment configuration.
