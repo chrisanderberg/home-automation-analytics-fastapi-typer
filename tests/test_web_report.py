@@ -117,8 +117,8 @@ def test_comparison_ties_movement_and_selection_errors(live_service: str, tmp_pa
         for kind, ids in [('variants', ['a', 'b', 'empty']), ('models', ['w', 'x', 'y', 'z', 'invalid']), ('conditions', ['day'])]:
             for identifier in ids:
                 assert client.post(f'/controls/room/{kind}', json={'id': identifier}).status_code == 201
-        for variant, scores in [('a', [90, 90, 90, 10]), ('b', [90, 50, 50, 50])]:
-            for model, score in zip(['w', 'x', 'y', 'z'], scores):
+        for variant, values in [('a', [90, 90, 90, 10]), ('b', [90, 50, 50, 50])]:
+            for model, score in zip(['w', 'x', 'y', 'z'], values):
                 assert client.post('/controls/room/observations', headers={'Idempotency-Key': variant + model}, json=dict(model=model, condition='day', variant=variant, acceptable_holding_ms=score, unacceptable_holding_ms=100-score, acceptable_to_unacceptable_transitions=1, unacceptable_to_acceptable_transitions=1)).status_code == 204
         assert client.post('/controls/room/observations', headers={'Idempotency-Key': 'invalid'}, json=dict(model='invalid', condition='day', variant='a', acceptable_holding_ms=0, unacceptable_holding_ms=1, acceptable_to_unacceptable_transitions=0, unacceptable_to_acceptable_transitions=0)).status_code == 204
     with sync_playwright() as p:
@@ -138,13 +138,24 @@ def test_comparison_ties_movement_and_selection_errors(live_service: str, tmp_pa
         assert colors.nth(0).evaluate('(e) => getComputedStyle(e).backgroundColor') == 'rgb(191, 255, 0)'
         assert colors.nth(1).evaluate('(e) => getComputedStyle(e).backgroundColor') == 'rgb(63, 255, 0)'
         assert 'invalid / day / Before a: zero acceptable holding duration; no user-initiated transitions' in page.inner_text('main')
+        assert page.locator('details').count() == 2
+        assert page.locator('details[open]').count() == 0
+        page.get_by_text('Scores', exact=True).click()
+        scores = page.get_by_role('table', name='Scores: compared')
+        for model, change in [('w', '+0.000000'), ('x', '-40.000000'), ('z', '+40.000000')]:
+            detail = scores.get_by_role('row').filter(has=page.get_by_role('rowheader', name=model, exact=True))
+            assert detail.locator('td').nth(5).inner_text() == change
+            compact = table.get_by_role('row').filter(has=page.get_by_role('rowheader', name=model, exact=True))
+            for index in (0, 1):
+                assert detail.locator('.rank').nth(index).inner_text() == compact.locator('.rank').nth(index).inner_text()
+                assert detail.locator('.rank').nth(index).get_attribute('style') == compact.locator('.rank').nth(index).get_attribute('style')
         page.reload()
         assert page.get_by_label('After', exact=True).input_value() == 'b'
         for width, name in [(375, 'narrow'), (1440, 'desktop')]:
             page.set_viewport_size({'width': width, 'height': 900})
-            page.locator('.scroll').focus()
+            page.get_by_role('region', name='Comparison rankings').focus()
             page.keyboard.press('ArrowRight')
-            assert page.locator('.scroll').evaluate('(e) => e === document.activeElement')
+            assert page.get_by_role('region', name='Comparison rankings').evaluate('(e) => e === document.activeElement')
             page.screenshot(path=tmp_path / f'comparison-{name}.png', full_page=True)
         for query, message in [
             ('control=other&mode=compare&before=a&after=b', 'Unknown evaluation variant'),
@@ -171,16 +182,16 @@ def test_comparison_boundary_warnings_and_fresh_snapshot(live_service: str) -> N
             browser = p.chromium.launch()
             page = browser.new_page()
             page.goto(live_service + '/reports?control=room&mode=compare&before=a&after=b')
-            assert page.locator('.rank').all_text_contents() == ['1 ⚠', '1 ⚠']
+            assert page.get_by_role('table', name='Comparison ranks').locator('.rank').all_text_contents() == ['1 ⚠', '1 ⚠']
             for rank in page.locator('.rank').all():
                 assert rank.evaluate('(e) => getComputedStyle(e).backgroundColor') == 'rgb(255, 255, 0)'
             for label in ('Before a', 'After b'):
                 assert f'x / day / {label}: only one transition direction observed' in page.inner_text('main')
             submit('a', 1, 0, 'update-a')
             submit('b', 0, 1, 'update-b')
-            assert page.locator('.rank').all_text_contents() == ['1 ⚠', '1 ⚠']
+            assert page.get_by_role('table', name='Comparison ranks').locator('.rank').all_text_contents() == ['1 ⚠', '1 ⚠']
             page.reload()
-            assert page.locator('.rank').all_text_contents() == ['1', '1']
+            assert page.get_by_role('table', name='Comparison ranks').locator('.rank').all_text_contents() == ['1', '1']
             assert all('only one transition direction observed' not in text for text in page.locator('ul').all_text_contents())
             browser.close()
 
@@ -244,4 +255,57 @@ def test_details_keep_exact_snapshot_and_scroll(live_service: str, tmp_path: Pat
             page.reload()
             page.get_by_text('Scores', exact=True).click()
             assert row.locator('td').all_text_contents() == ['day', 'baseline', '1', '50.000000', '50.000000']
+            browser.close()
+
+
+def test_paired_evidence_snapshot_and_exclusions(live_service: str, tmp_path: Path) -> None:
+    fields = ['acceptable_holding_ms', 'unacceptable_holding_ms', 'acceptable_to_unacceptable_transitions', 'unacceptable_to_acceptable_transitions']
+    with httpx.Client(base_url=live_service) as client:
+        assert client.post('/controls', json={'id': 'paired'}).status_code == 201
+        for kind, ids in [('variants', ['before', 'after', 'empty']), ('models', ['large', 'excluded']), ('conditions', ['day'])]:
+            for identifier in ids:
+                assert client.post(f'/controls/paired/{kind}', json={'id': identifier}).status_code == 201
+        def submit(model: str, variant: str, values: tuple[int, int, int, int], key: str) -> None:
+            assert client.post('/controls/paired/observations', headers={'Idempotency-Key': key}, json=dict(model=model, condition='day', variant=variant, **dict(zip(fields, values)))).status_code == 204
+        for variant in ('before', 'after'):
+            submit('large', variant, (9007199254740993, 9007199254740993, 0, 9007199254740993), variant)
+        submit('excluded', 'before', (0, 10, 0, 0), 'excluded')
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            page = browser.new_page()
+            page.goto(live_service + '/reports?control=paired&mode=compare&before=before&after=after')
+            requests: list[str] = []
+            page.on('request', lambda request: requests.append(request.url))
+            submit('large', 'after', (0, 0, 9007199254740993, 0), 'update')
+            for title in ('Scores', 'Evidence'):
+                page.get_by_text(title, exact=True).focus()
+                page.keyboard.press('Enter')
+            assert requests == []
+            scores = page.get_by_role('table', name='Scores: compared')
+            assert scores.locator('tbody td').all_text_contents() == ['day', '1 ⚠', '1 ⚠', '100.000000', '100.000000', '+0.000000', '50.000000', '50.000000']
+            evidence = page.get_by_role('table', name='Evidence: compared')
+            assert evidence.locator('tbody td').all_text_contents() == ['day', '9007199254740993', '9007199254740993', '9007199254740993', '9007199254740993', '0', '0', '9007199254740993', '9007199254740993']
+            for table in (scores, evidence):
+                headers = table.locator('thead th').all_text_contents()[2:]
+                pairs = [header for header in headers if header != 'Change (pp)']
+                assert all(pairs[index].endswith(': Before before') and pairs[index+1].endswith(': After after') for index in range(0, len(pairs), 2))
+            assert page.get_by_role('table', name='Scores: excluded').locator('tbody td').all_text_contents() == ['day', 'N/A', 'N/A', 'N/A', 'N/A', 'N/A', '0.000000', 'N/A']
+            assert page.get_by_role('table', name='Evidence: excluded').locator('tbody td').all_text_contents() == ['day', '0', 'N/A', '10', 'N/A', '0', 'N/A', '0', 'N/A']
+            for width, label in [(1440, 'desktop'), (375, 'narrow')]:
+                page.set_viewport_size({'width': width, 'height': 900})
+                region = page.get_by_role('region', name='Scores: compared', exact=True)
+                region.focus()
+                page.keyboard.press('ArrowRight')
+                assert region.evaluate('(e) => e === document.activeElement')
+                assert region.evaluate('(e) => e.scrollWidth > e.clientWidth')
+                page.screenshot(path=tmp_path / f'paired-{label}.png', full_page=True)
+            page.reload()
+            page.get_by_text('Scores', exact=True).click()
+            assert scores.locator('tbody td').nth(5).inner_text() == '-50.000000'
+            page.goto(live_service + '/reports?control=paired&mode=compare&before=before&after=empty')
+            page.get_by_text('Scores', exact=True).click()
+            assert page.get_by_role('table', name='Scores: compared').count() == 0
+            excluded = page.get_by_role('table', name='Scores: excluded')
+            assert excluded.locator('.rank').count() == 0
+            assert '100.000000' in excluded.inner_text()
             browser.close()

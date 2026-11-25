@@ -209,3 +209,10 @@ percentages or **Evidence** for exact durations and transition counts. Both use
 the snapshot loaded with the grid. Refresh to load new evidence. N/A means a
 metric is unavailable; zero is a measured value. Wide tables scroll horizontally
 and their regions and native disclosure summaries support keyboard navigation.
+
+Comparison reports also provide collapsed Scores and Evidence sections. Each
+metric has adjacent Before/After columns labeled with the selected variants.
+Change (pp) is After minus Before stationary acceptability, with an explicit sign.
+Excluded combinations have separate detail tables retaining available values;
+their comparison ranks and changes are N/A. Opening details keeps the loaded
+snapshot, even if evidence has since changed. Refresh deliberately to update it.

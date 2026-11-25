@@ -1,0 +1,13 @@
+{% for title, fields in [
+('Scores', [('rank', 'Rank'), ('stationary_acceptability_pct', 'Stationary acceptability (%)'), ('observed_acceptability_pct', 'Observed acceptability (%)')]),
+('Evidence', [('acceptable_holding_ms', 'Acceptable holding duration (ms)'), ('unacceptable_holding_ms', 'Unacceptable holding duration (ms)'), ('acceptable_to_unacceptable_transitions', 'Acceptable → unacceptable user-initiated transitions'), ('unacceptable_to_acceptable_transitions', 'Unacceptable → acceptable user-initiated transitions')])
+] %}
+<details class="comparison-details"><summary>{{ title }}</summary>
+{% for population, members in [('compared', common), ('excluded', compared | selectattr('comparison_status', 'equalto', 'excluded') | list)] %}
+{% if members %}<div class="scroll" tabindex="0" role="region" aria-label="{{ title }}: {{ population }}">
+<table><caption>{{ title }}: {{ population }}</caption><thead><tr><th scope="col">Model</th><th scope="col">Condition</th>
+{% for key, label in fields %}{% for direction, variant in [('Before', before), ('After', after)] %}<th scope="col">{{ label }}: {{ direction }} {{ variant }}</th>{% endfor %}{% if key == 'stationary_acceptability_pct' %}<th scope="col">Change (pp)</th>{% endif %}{% endfor %}</tr></thead>
+<tbody>{% for row in members %}<tr><th scope="row">{{ row.model }}</th><td>{{ row.condition }}</td>
+{% for key, label in fields %}{% for side, colors in [('left', left_colors), ('right', right_colors)] %}<td>{% set value = row[side ~ '_' ~ key] %}{% if key == 'rank' and value %}<span class="rank" style="background-color:{{ colors[value] }}">{{ value }}{% if row[side ~ '_status'] == 'one_direction_only' %} ⚠{% endif %}</span>{% else %}{{ value or 'N/A' }}{% endif %}</td>{% endfor %}{% if key == 'stationary_acceptability_pct' %}<td>{% set change = row.stationary_change_pp %}{% if change %}{% if not change.startswith('-') %}+{% endif %}{{ change }}{% else %}N/A{% endif %}</td>{% endif %}{% endfor %}</tr>{% endfor %}</tbody>
+</table></div>{% endif %}{% endfor %}</details>
+{% endfor %}

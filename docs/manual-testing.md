@@ -255,7 +255,6 @@ With A ranks 1/1/1/4 and B ranks 1/2/2/2, the first row's two rank-1 colors must
 differ because the tie sizes differ. Movement must have no semantic color.
 Inspect desktop and narrow viewports: complete bordered rows remain horizontally
 scrollable with model identifiers visible; keyboard focus reaches the scroll area.
-Paired details are outside this compact-comparison ticket.
 
 
 ### Single-variant details
@@ -267,3 +266,18 @@ Submit evidence after loading the page, then open details: values must remain
 unchanged until refresh. At 375px width, focus each table region and scroll right
 to read full long identifiers and counters. Check that diagnostics stay visible
 when both disclosures are closed.
+
+### Paired comparison details
+
+Open both disclosures using the keyboard. For stationary scores 90 to 50,
+10 to 50, and 90 to 90, expect -40.000000, +40.000000, and +0.000000 pp.
+Check each metric's adjacent Before/After headers and actual variant identifiers.
+Compare each detail rank and color with its compact row. Excluded tables retain
+available percentages and exact counters, including 9007199254740993, but never
+supply comparison ranks or changes. Check absent values show N/A and measured
+zero shows 0. Repeat with an empty common population.
+
+Submit new evidence after loading the report, then open disclosures. No request
+or value change should occur until refresh. Inspect at desktop and 375px widths;
+focus and horizontally scroll each bordered table to reach all paired columns.
+Check warnings and exclusion reasons remain visible with disclosures closed.
