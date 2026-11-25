@@ -127,3 +127,17 @@ one per mode and width. No full service/CLI suite rerun for this CSS-only fix;
 the browser suite includes public export/CLI parity. Artifact references above are normalized to repository-relative locations for
 reproduction; the original run used disposable temporary directories. Generated
 screenshots are untracked and are not guaranteed to remain available.
+
+### 2026-11-25 Standards review and fixes
+
+Independent Standards review of `2f320a4...8f04244` found two low-severity
+issues: one documented portability violation in artifact references and one
+duplication judgement call for detail metric metadata. Commit `4fe5ba6`
+normalizes the artifact references and shares the unchanged browser field labels
+between standalone and comparison templates. Both findings are addressed.
+
+After those fixes, `uv run pytest -q` passed all 154 tests against a newly
+created disposable PostgreSQL cluster, with one existing Starlette/httpx
+deprecation warning. `uv run mypy src tests migrations` passed all 28 files,
+and diff whitespace checks passed. The disposable cluster was stopped.
+Independent Spec review remains pending; CodeRabbit was not requested or run.
