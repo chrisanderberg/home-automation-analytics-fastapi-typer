@@ -1,7 +1,5 @@
-{% for title, fields in [
-  ('Scores', [('rank', 'Rank'), ('stationary_acceptability_pct', 'Stationary acceptability (%)'), ('observed_acceptability_pct', 'Observed acceptability (%)')]),
-  ('Evidence', [('acceptable_holding_ms', 'Acceptable holding duration (ms)'), ('unacceptable_holding_ms', 'Unacceptable holding duration (ms)'), ('acceptable_to_unacceptable_transitions', 'Acceptable → unacceptable user-initiated transitions'), ('unacceptable_to_acceptable_transitions', 'Unacceptable → acceptable user-initiated transitions')])
-] %}
+{% from 'detail_fields.html' import detail_sections %}
+{% for title, fields in detail_sections %}
 <details class="single-details">
 <summary>{{ title }}</summary>
 <div class="scroll" tabindex="0" role="region" aria-label="{{ title }}">

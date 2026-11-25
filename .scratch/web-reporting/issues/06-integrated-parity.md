@@ -89,14 +89,14 @@ Verification uses existing real-service and per-test disposable PostgreSQL fixtu
 Created a separate cluster with PostgreSQL 18 initdb and pg_ctl, trust authentication
 on loopback port 55489. Existing persistent clusters were untouched. Commands:
 - `uv sync`
-- `TEST_DATABASE_URL=postgresql://$USER@127.0.0.1:55489/postgres uv run pytest tests/test_web_report.py -k layout_values -q --basetemp=/tmp/layout-red`
-- Same targeted command with basetemp /tmp/layout-final: one passed.
-- `TEST_DATABASE_URL=postgresql://$USER@127.0.0.1:55489/postgres uv run pytest tests/test_web_report.py -q --basetemp=/tmp/layout-suite`
+- `TEST_DATABASE_URL=postgresql://$USER@127.0.0.1:55489/postgres uv run pytest tests/test_web_report.py -k layout_values -q --basetemp=workflow-output/layout-red`
+- Same targeted command with basetemp workflow-output/layout-final: one passed.
+- `TEST_DATABASE_URL=postgresql://$USER@127.0.0.1:55489/postgres uv run pytest tests/test_web_report.py -q --basetemp=workflow-output/layout-suite`
 - `uv run mypy src tests migrations`
 - `git diff --check`
 
 Inspected via view_image all twelve screenshots in
-/tmp/layout-final/test_layout_values_remain_expo0:
+workflow-output/layout-final/test_layout_values_remain_expo0:
 single and compare, each at 1440, 375, 240 pixels, each open and closed.
 Filenames follow `{single,compare}-{1440,375,240}-{open,closed}.png`.
 Diagnostics wrap and remain outside disclosures; focus outlines are visible.
@@ -122,7 +122,8 @@ Next action: parent integrates this commit and performs independent review.
 
 Final results: 16 browser tests passed in 36.65s. Strict mypy passed 28 files
 after adding the required Literal annotation for motion preferences. Diff whitespace
-check passed. Also inspected six open-scrolled screenshots from /tmp/layout-suite,
+check passed. Also inspected six open-scrolled screenshots from workflow-output/layout-suite,
 one per mode and width. No full service/CLI suite rerun for this CSS-only fix;
-the browser suite includes public export/CLI parity. Temporary screenshot paths are
-verification artifacts, not deployment configuration.
+the browser suite includes public export/CLI parity. Artifact references above are normalized to repository-relative locations for
+reproduction; the original run used disposable temporary directories. Generated
+screenshots are untracked and are not guaranteed to remain available.
