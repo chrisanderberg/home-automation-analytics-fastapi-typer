@@ -192,5 +192,10 @@ With the service running, open `/reports`. Select a control, then explicitly
 select an evaluation variant and choose Show report. Bookmark the resulting GET
 URL. Refresh loads current committed evidence; the page does not poll.
 The grid ranks all rankable combinations in that variant. Legends and complete
-diagnostics remain visible below it. Scores, evidence details, and comparison
-are not part of this page yet.
+diagnostics remain visible below it. Comparison is not part of this page yet.
+
+In a single-variant browser report, expand **Scores** for ranks and acceptability
+percentages or **Evidence** for exact durations and transition counts. Both use
+the snapshot loaded with the grid. Refresh to load new evidence. N/A means a
+metric is unavailable; zero is a measured value. Wide tables scroll horizontally
+and their regions and native disclosure summaries support keyboard navigation.

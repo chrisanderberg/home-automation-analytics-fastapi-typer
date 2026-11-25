@@ -241,3 +241,13 @@ Browser regression setup uses the existing `TEST_DATABASE_URL` administrator
 connection and creates/drops a separate database per test. Run `uv run playwright
 install chromium` once, then `uv run pytest tests/test_web_report.py`. Never point
 manual evidence submissions at a database containing data you need to preserve.
+
+### Single-variant details
+
+Scores and Evidence start collapsed beneath the grid and diagnostics. Tab to each
+summary and press Enter or Space. Check six-decimal percentages, exact counters,
+N/A for unavailable metrics, and matching grid/detail rank colors and warnings.
+Submit evidence after loading the page, then open details: values must remain
+unchanged until refresh. At 375px width, focus each table region and scroll right
+to read full long identifiers and counters. Check that diagnostics stay visible
+when both disclosures are closed.
