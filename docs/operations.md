@@ -39,72 +39,43 @@ API documentation is at `http://127.0.0.1:8000/docs`.
 
 ## Demonstrate the complete workflow
 
-Run this sample on a fresh deployment. It creates `demo-living-room` and
-`demo-bedroom` and intentionally stops if those identifiers already exist.
-It never deletes an existing control to make room for sample data.
+Seed explicitly after startup:
 
 ```sh
-uv run python scripts/operator_workflow.py seed
-uv run python scripts/operator_workflow.py reports
+uv run haa-demo list
+uv run haa-demo seed --url http://127.0.0.1:8000 --all --output workflow-output/demo
+uv run haa-demo verify --url http://127.0.0.1:8000 --all --output workflow-output/demo
 ```
 
-For another port, pass `--url http://127.0.0.1:PORT` to the HTTP steps. Pass the
-same `--output DIRECTORY` to every step to choose where sample files are saved.
-
-The seed step uses POST requests to create both controls, models X/Y/Z,
-conditions occupied/evening, and variants active-only/all-models. It checks the
-initial header-only export, rejects a negative-duration submission, then reuses
-that submission key successfully. It records 100 acceptable and 100 unacceptable
-milliseconds per observed combination with these directional transition counts:
-
-- Z/occupied, active-only: AU=1, UA=9.
-- X/occupied, both variants: AU=1, UA=4.
-- Y/evening, both variants: AU=2, UA=3.
-
-It saves `workflow-output/evidence.csv`, verifies its exact header and counters,
-and verifies that the bedroom export is still empty. The report step executes
-the CLI and saves `view.terminal`, `view.details`, `compare.terminal`, and
-`compare.details`. Assertions verify standalone Z/X/Y ranks 1/2/3 at 90/80/60%, and
-shared X/Y ranks 1/2 on both sides with zero changes. Z is excluded from the
-comparison because it is absent from all-models.
-
-Run the commands yourself against the saved export:
+Open the emitted populated overview URL and run the printed report commands,
+prefixing them with `uv run` when needed. Each control has its own CSV.
+See the README catalog guide for expectations, conflicts, and partial recovery.
+Use `--scenario overview` instead of `--all` for a small example. Set `--url`
+to the published port and `--output` to the desired directory.
+Rerunning seed resumes valid partial work and verifies completed work.
+Conflicts require investigation; there is no force overwrite or adoption.
 
 ```sh
-uv run haa-report view workflow-output/evidence.csv active-only
-uv run haa-report view workflow-output/evidence.csv active-only --details
-uv run haa-report compare workflow-output/evidence.csv active-only all-models
-uv run haa-report compare workflow-output/evidence.csv active-only all-models --details
+uv run haa-demo clean --url http://127.0.0.1:8000 --scenario overview
+uv run haa-demo clean --url http://127.0.0.1:8000 --all
 ```
-
-For a CLI-only installation, use `pip install .` in a virtual environment.
-It installs no service libraries. The workflow helper uses httpx from the
-development dependencies; the reporting commands themselves do not.
 
 ## Shutdown, offline reports, and restart
 
+`docker compose down` retains the PostgreSQL volume. Saved CSV reports work
+while both containers are stopped. Restart with `docker compose up --wait`,
+then verify before seeding. Startup never seeds or clears data. Ownership
+survives removal of local generated files.
+
 ```sh
-docker compose down
-uv run python scripts/operator_workflow.py offline
-docker compose up --wait --wait-timeout 180
-uv run python scripts/operator_workflow.py verify-restart
+uv run haa-demo generate --all --output workflow-output/offline
 ```
 
-`down` removes containers and the network but retains the named PostgreSQL
-volume. The offline step reruns both report formats while the API and database
-containers are absent and compares them with the saved reports. After startup,
-verify-restart checks that the export is unchanged, identical submissions remain
-no-ops, changed payloads under the same keys return 409, and the other control
-remains isolated. Use the same Compose project name on subsequent starts to
-reuse its volume; changing the project name selects a different volume.
-
-`docker compose stop` stops containers without removing them. `up --wait`
-starts them again. Neither operation destroys stored evidence.
-
-**Intentional data destruction:** `docker compose down --volumes` removes the
-project's database volume, including definitions, evidence, and retry keys.
-Use it only when you intend to discard that deployment's data. Saved CSV files
-on the host remain, but they are not a backup of definitions or retry records.
+A one-time reset of the explicitly authorized disposable project development
+database is separate from normal seed and clean operations. The parent operator
+may run `docker compose down --volumes` in that project, then
+`docker compose up --build --wait --wait-timeout 180`. This deletes all its data.
+Automated verification uses a randomly named disposable project instead.
 
 ## Migrations and upgrades
 
@@ -137,7 +108,7 @@ uv run mypy src tests migrations scripts
 
 The Compose check builds the image, waits for health, runs the operator workflow,
 removes containers while preserving its volume, verifies offline reporting,
-recreates the deployment, and checks retry protection. It finally destroys only
+recreates the deployment, and checks ownership, scoped cleanup, unrelated controls, and reseeding. It finally destroys only
 its own randomly named test project's volume. It does not operate on the normal
 Compose project. The HTTP/CLI end-to-end test also runs in the normal pytest suite.
 
@@ -157,9 +128,5 @@ must not invent transitions. Conditions may overlap and inactive models may be
 observed when the chosen variant allows it. The analytics service validates and
 accumulates supplied counters; it cannot reconstruct or correct those decisions.
 
-Rank colors use tied-group midpoint positions within each report's population.
-The standalone Z/X/Y population and shared X/Y population can give the same
-combination different colors. This is expected; exported counters, scores,
-and ranks are unchanged. Saved operator reports remain plain text, including
-when FORCE_COLOR is set. Terminal inspection steps and worked tie examples
-are in docs/manual-testing.md.
+Rank colors use tied-group midpoint positions within each report population.
+See [manual inspection](manual-testing.md).

@@ -1,6 +1,7 @@
 """Run against a disposable PostgreSQL cluster: PG_BIN=/path/to/bin uv run python scripts/verify_restart.py."""
 import os
 from pathlib import Path
+import shutil
 import socket
 import subprocess
 import sys
@@ -63,6 +64,7 @@ def main() -> None:
                 postgres('stop')
                 try:
                     reports(root, verify_saved=True)
+                    shutil.rmtree(root / 'catalog')
                 finally:
                     postgres('start')
                 api = start_api()

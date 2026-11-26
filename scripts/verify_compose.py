@@ -1,6 +1,7 @@
 """Verify a disposable Compose deployment using .env.example, then remove its data."""
 import os
 from pathlib import Path
+import shutil
 import socket
 import subprocess
 import tempfile
@@ -34,6 +35,7 @@ def main() -> None:
             reports(output)
             compose('down')  # Deliberately retain the named PostgreSQL volume.
             reports(output, verify_saved=True)
+            shutil.rmtree(output / 'catalog')
             compose('up', '--wait', '--wait-timeout', '180')
             verify_restart(base_url, output)
             print('PASS: Compose readiness, migrations, persistent storage, and offline reporting')

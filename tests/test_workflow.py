@@ -1,5 +1,6 @@
 import os
 from pathlib import Path
+import shutil
 import socket
 import subprocess
 import sys
@@ -17,7 +18,7 @@ def test_complete_workflow_and_offline_reports(database_url: str, tmp_path: Path
 
     def operator(step: str) -> None:
         subprocess.run([sys.executable, 'scripts/operator_workflow.py', step,
-                        '--url', base_url, '--output', str(tmp_path)], check=True, timeout=30)
+                        '--url', base_url, '--output', str(tmp_path)], check=True, timeout=120)
 
     with (tmp_path / 'api.log').open('w') as log:
         def start() -> subprocess.Popen[str]:
@@ -43,6 +44,7 @@ def test_complete_workflow_and_offline_reports(database_url: str, tmp_path: Path
             process.terminate()
             process.wait(timeout=10)
             operator('offline')
+            shutil.rmtree(tmp_path / 'catalog')
             process = start()
             operator('verify-restart')
         finally:
