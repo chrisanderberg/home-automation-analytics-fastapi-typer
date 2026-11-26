@@ -19,6 +19,7 @@ service = [
 
 [project.scripts]
 haa-report = "analytics.reporting:app"
+haa-demo = "analytics.demo:app"
 
 [dependency-groups]
 dev = [

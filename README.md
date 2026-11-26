@@ -216,3 +216,36 @@ Change (pp) is After minus Before stationary acceptability, with an explicit sig
 Excluded combinations have separate detail tables retaining available values;
 their comparison ranks and changes are N/A. Opening details keeps the loaded
 snapshot, even if evidence has since changed. Refresh deliberately to update it.
+
+### Offline overview examples
+
+Install the package without service extras, then generate the overview:
+
+```sh
+uv sync --no-dev
+uv run --no-dev haa-demo list
+uv run --no-dev haa-demo generate --scenario overview --output workflow-output/demo
+# Or generate every available scenario:
+uv run --no-dev haa-demo generate --all --output workflow-output/demo
+```
+
+The generator prints shell-quoted standalone and comparison commands for
+`haa-report`, the actual variant identifiers, and expected report results.
+Run those commands in the same working directory, with the installed commands
+on PATH, or prefix each with `uv run --no-dev`. Repeating generation overwrites
+the same per-control CSV with identical evidence. The current catalog contains
+only overview v1. Listing and generation need no service, database, or network
+after installation. Service lifecycle commands are not available yet.
+
+The overview has three models under the occupied condition. Each observation
+has 100 ms in each acceptability state. With equal holding durations, stationary
+acceptability is the unacceptable-to-acceptable count divided by the sum of
+both directional counts. Counts 1 and 3 therefore give 75%, counts 1 and 1 give
+50%, and counts 3 and 1 give 25%. Observed acceptability stays at 50%.
+
+Before, alpha/beta/gamma rank 1/2/3. After, beta/gamma/alpha rank 1/2/3.
+Alpha loses two places and 50 percentage points; beta and gamma each gain one
+place and 25 percentage points. There are no diagnostics or exclusions.
+Colors use rank-group midpoints; exact RGB expectations are printed by
+generation. These definitions and stable observation keys live in one reusable
+catalog, alongside independently specified evidence totals and expectations.
