@@ -110,3 +110,29 @@ def verify(
 ) -> None:
     """Verify a complete scenario and export evidence without changing service data."""
     service_operation(url, output, scenario, all_scenarios, False)
+
+
+@app.command()
+def clean(
+    url: Annotated[str, typer.Option(help='Explicit target service URL.')],
+    scenario: Annotated[str | None, typer.Option()] = None,
+    all_scenarios: Annotated[bool, typer.Option('--all')] = False,
+) -> None:
+    """Remove verified owned scenarios, including valid interrupted seeds."""
+    from analytics.demo_service import Service, ServiceError
+
+    if (scenario is None) == (not all_scenarios):
+        raise typer.BadParameter('Select exactly one of --scenario NAME or --all')
+    selected = [item for item in CATALOG if all_scenarios or item.name == scenario]
+    if not selected:
+        raise typer.BadParameter(f'Unknown scenario: {scenario}. Use haa-demo list.')
+    completed: list[str] = []
+    try:
+        service = Service(url)
+        for item in selected:
+            service.request(f'/seeds/{item.name}/{item.version}', method='DELETE')
+            typer.echo(f'{item.name} v{item.version}: cleaned')
+            completed.append(item.name)
+    except (ServiceError, ValueError) as error:
+        typer.echo(f'Error: {error}. Completed scenarios: {", ".join(completed) or "none"}', err=True)
+        raise typer.Exit(1) from None

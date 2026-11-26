@@ -294,4 +294,38 @@ output files are not ownership receipts and may be regenerated after loss.
 how to resume. Both commands return a nonzero exit on conflicts or transport
 failure and report completed scenarios. They never overwrite conflicting service
 data. Changed catalog content requires new versioned identities; unexpected
-edits must be investigated before retrying. Cleanup is not implemented yet.
+edits must be investigated before retrying.
+
+### Remove owned examples
+
+```sh
+haa-demo clean --url http://localhost:8000 --scenario overview
+haa-demo clean --url http://localhost:8000 --all
+```
+
+Cleanup needs no output directory, receipt or CSV. The service's persisted
+manifest authorizes deletion of that scenario's controls, definitions, evidence,
+submission history and registration. Complete scenarios and valid interrupted
+loads can be cleaned, then seeded again with the same identities.
+
+`DELETE /seeds/{scenario}/{version}` returns 204 after verification and deletion
+commit together. It locks the registration and owned controls in identity order;
+metadata edits take a parent lock, while definition and submission inserts take
+foreign-key parent locks. Verification sees writes committed before those locks
+were acquired. An outside write that wins the race makes cleanup return 409;
+a write that loses to deletion cannot recreate the deleted control. Identical
+intended submission retries remain valid.
+
+Unexpected definitions, metadata edits, submissions or inconsistent evidence
+cause 409 without deleting anything. An absent registration returns 404, even
+when matching control names exist. There is no adoption or force option.
+Restore unintended metadata or remove unused extra definitions through ordinary
+API operations before retrying. Outside observations cannot be erased through
+cleanup; retain that scenario and inspect its data. Ordinary evidence-backed
+deletion protection remains in place.
+
+The command reports each cleaned scenario. A failure returns a nonzero exit
+status and lists completed scenarios; earlier successful deletions stay committed.
+An already removed scenario returns 404 on a repeated cleanup. After a lost
+response, inspect the registration to determine whether deletion committed.
+`--all` selects the catalog, and stops at the first refusal or absent registration.

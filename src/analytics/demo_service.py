@@ -28,12 +28,12 @@ class Service:
             raise ServiceError('Use an http(s) service URL without credentials, query or fragment')
         self.url = url.rstrip('/')
 
-    def request(self, path: str, payload: Any = None, key: str | None = None) -> str:
+    def request(self, path: str, payload: Any = None, key: str | None = None, method: str | None = None) -> str:
         headers = {'Content-Type': 'application/json'}
         if key is not None:
             headers['Idempotency-Key'] = key
         request = Request(self.url + path, data=None if payload is None else json.dumps(payload).encode(),
-                          headers=headers)
+                          headers=headers, method=method)
         try:
             with urlopen(request, timeout=30) as response:
                 return str(response.read().decode())

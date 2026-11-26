@@ -4,7 +4,7 @@ import json
 from typing import Any, Self
 
 import psycopg
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Response
 from psycopg import sql
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
@@ -102,6 +102,32 @@ def seed_router(url: str) -> APIRouter:
             if row is None:
                 raise HTTPException(404, 'Unknown seed registration')
             return {'manifest': row[0], 'fingerprint': row[1], 'complete': validate_state(connection, Manifest.model_validate(row[0]))}
+
+    @router.delete('/seeds/{scenario}/{version}', status_code=204)
+    def clean(scenario: str, version: int) -> Response:
+        with psycopg.connect(url) as connection:
+            row = connection.execute(
+                'SELECT manifest, fingerprint FROM seeds WHERE scenario = %s AND version = %s FOR UPDATE',
+                (scenario, version)).fetchone()
+            if row is None:
+                raise HTTPException(404, 'Unknown seed registration; unregistered controls cannot be cleaned')
+            manifest = Manifest.model_validate(row[0])
+            fingerprint = hashlib.sha256(json.dumps(row[0], sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+            if manifest.scenario != scenario or manifest.version != version or fingerprint != row[1]:
+                raise HTTPException(409, 'Stored manifest identity or fingerprint conflict')
+            # Parent locks precede all child writes. READ COMMITTED verification
+            # sees writes that finished while these locks were being acquired.
+            for control in sorted(manifest.controls, key=lambda item: item.definition.id):
+                connection.execute('SELECT id FROM controls WHERE id = %s FOR UPDATE',
+                                   (control.definition.id,)).fetchone()
+            validate_state(connection, manifest)
+            for control in manifest.controls:
+                for table in ('evidence', 'submissions', 'models', 'conditions', 'variants', 'seed_controls'):
+                    connection.execute(sql.SQL('DELETE FROM {} WHERE control_id = %s').format(
+                        sql.Identifier(table)), (control.definition.id,))
+                connection.execute('DELETE FROM controls WHERE id = %s', (control.definition.id,))
+            connection.execute('DELETE FROM seeds WHERE scenario = %s AND version = %s', (scenario, version))
+        return Response(status_code=204)
 
     return router
 

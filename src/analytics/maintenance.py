@@ -30,6 +30,8 @@ def update_metadata(url: str, control: str, kind: str, identifier: str,
     else:
         query = sql.SQL('SELECT id, name, description FROM {} WHERE {}').format(sql.Identifier(kind), where)
     with psycopg.connect(url, row_factory=dict_row) as connection:
+        if connection.execute('SELECT id FROM controls WHERE id = %s FOR KEY SHARE', (control,)).fetchone() is None:
+            raise HTTPException(404, 'Unknown control')
         row = connection.execute(query, [*fields.values(), *identity]).fetchone()
         if row is None:
             raise HTTPException(404, 'Unknown definition')
