@@ -1,13 +1,17 @@
 """Offline scenario discovery and evidence generation."""
 import csv
+from collections.abc import Callable
 from pathlib import Path
 import shlex
-from typing import Annotated
+from typing import Annotated, TYPE_CHECKING
 
 import typer
 
-from analytics.demo_catalog import CATALOG, Control
+from analytics.demo_catalog import CATALOG, Control, Scenario
 from analytics.calculations import EVIDENCE_FIELDS
+
+if TYPE_CHECKING:
+    from analytics.demo_service import Service
 
 app = typer.Typer()
 
@@ -39,6 +43,15 @@ def write_evidence(path: Path, control: Control) -> None:
             writer.writerow((*key, *counters))
 
 
+def select_scenarios(scenario: str | None, all_scenarios: bool) -> list[Scenario]:
+    if (scenario is None) == (not all_scenarios):
+        raise typer.BadParameter('Select exactly one of --scenario NAME or --all')
+    selected = [item for item in CATALOG if all_scenarios or item.name == scenario]
+    if not selected:
+        raise typer.BadParameter(f'Unknown scenario: {scenario}. Use haa-demo list.')
+    return selected
+
+
 @app.command()
 def generate(
     output: Annotated[Path, typer.Option(help='Directory for per-control evidence CSV files.')],
@@ -46,11 +59,7 @@ def generate(
     all_scenarios: Annotated[bool, typer.Option('--all')] = False,
 ) -> None:
     """Generate a selected scenario or the complete catalog, without a service."""
-    if (scenario is None) == (not all_scenarios):
-        raise typer.BadParameter('Select exactly one of --scenario NAME or --all')
-    selected = [item for item in CATALOG if all_scenarios or item.name == scenario]
-    if not selected:
-        raise typer.BadParameter(f'Unknown scenario: {scenario}. Use haa-demo list.')
+    selected = select_scenarios(scenario, all_scenarios)
     try:
         for item in selected:
             directory = output / f'{item.name}-v{item.version}'
@@ -71,14 +80,11 @@ def generate(
         raise typer.Exit(1) from error
 
 
-def service_operation(url: str, output: Path, scenario: str | None, all_scenarios: bool, seed: bool) -> None:
-    from analytics.demo_service import Service, ServiceError, run_scenario
+def run_service_selection(url: str, scenario: str | None, all_scenarios: bool,
+                          action: Callable[['Service', Scenario], None]) -> None:
+    from analytics.demo_service import Service, ServiceError
 
-    if (scenario is None) == (not all_scenarios):
-        raise typer.BadParameter('Select exactly one of --scenario NAME or --all')
-    selected = [item for item in CATALOG if all_scenarios or item.name == scenario]
-    if not selected:
-        raise typer.BadParameter(f'Unknown scenario: {scenario}. Use haa-demo list.')
+    selected = select_scenarios(scenario, all_scenarios)
     completed: list[str] = []
     try:
         service = Service(url)
@@ -88,12 +94,21 @@ def service_operation(url: str, output: Path, scenario: str | None, all_scenario
                     raise ServiceError(f'{item.name}: offline-only; use haa-demo generate')
                 typer.echo(f'{item.name}: offline-only, skipped')
                 continue
-            typer.echo(f'{item.name} v{item.version}: {"seeding" if seed else "verifying"}')
-            run_scenario(service, item, output, seed)
+            action(service, item)
             completed.append(item.name)
     except (ServiceError, OSError, ValueError) as error:
         typer.echo(f'Error: {error}. Completed scenarios: {", ".join(completed) or "none"}', err=True)
         raise typer.Exit(1) from None
+
+
+def service_operation(url: str, output: Path, scenario: str | None, all_scenarios: bool, seed: bool) -> None:
+    from analytics.demo_service import run_scenario
+
+    def perform(service: 'Service', item: Scenario) -> None:
+        typer.echo(f'{item.name} v{item.version}: {"seeding" if seed else "verifying"}')
+        run_scenario(service, item, output, seed)
+
+    run_service_selection(url, scenario, all_scenarios, perform)
 
 
 @app.command()
@@ -125,25 +140,8 @@ def clean(
     all_scenarios: Annotated[bool, typer.Option('--all')] = False,
 ) -> None:
     """Remove verified owned scenarios, including valid interrupted seeds."""
-    from analytics.demo_service import Service, ServiceError
+    def perform(service: 'Service', item: Scenario) -> None:
+        service.request(f'/seeds/{item.name}/{item.version}', method='DELETE')
+        typer.echo(f'{item.name} v{item.version}: cleaned')
 
-    if (scenario is None) == (not all_scenarios):
-        raise typer.BadParameter('Select exactly one of --scenario NAME or --all')
-    selected = [item for item in CATALOG if all_scenarios or item.name == scenario]
-    if not selected:
-        raise typer.BadParameter(f'Unknown scenario: {scenario}. Use haa-demo list.')
-    completed: list[str] = []
-    try:
-        service = Service(url)
-        for item in selected:
-            if not item.service_supported:
-                if not all_scenarios:
-                    raise ServiceError(f'{item.name}: offline-only; use haa-demo generate')
-                typer.echo(f'{item.name}: offline-only, skipped')
-                continue
-            service.request(f'/seeds/{item.name}/{item.version}', method='DELETE')
-            typer.echo(f'{item.name} v{item.version}: cleaned')
-            completed.append(item.name)
-    except (ServiceError, ValueError) as error:
-        typer.echo(f'Error: {error}. Completed scenarios: {", ".join(completed) or "none"}', err=True)
-        raise typer.Exit(1) from None
+    run_service_selection(url, scenario, all_scenarios, perform)

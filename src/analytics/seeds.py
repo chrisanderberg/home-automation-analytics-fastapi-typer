@@ -1,7 +1,7 @@
 """Service-owned manifests for explicit, repeatable scenario loading."""
-import hashlib
-import json
 from typing import Any, Self
+
+from analytics.seed_fingerprint import manifest_fingerprint
 
 import psycopg
 from fastapi import APIRouter, HTTPException, Response
@@ -70,7 +70,7 @@ def seed_router(url: str) -> APIRouter:
     @router.post('/seeds')
     def register(manifest: Manifest) -> dict[str, Any]:
         payload = manifest.model_dump()
-        fingerprint = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+        fingerprint = manifest_fingerprint(payload)
         try:
             with psycopg.connect(url) as connection:
                 inserted = connection.execute(
@@ -112,7 +112,7 @@ def seed_router(url: str) -> APIRouter:
             if row is None:
                 raise HTTPException(404, 'Unknown seed registration; unregistered controls cannot be cleaned')
             manifest = Manifest.model_validate(row[0])
-            fingerprint = hashlib.sha256(json.dumps(row[0], sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+            fingerprint = manifest_fingerprint(row[0])
             if manifest.scenario != scenario or manifest.version != version or fingerprint != row[1]:
                 raise HTTPException(409, 'Stored manifest identity or fingerprint conflict')
             # Parent locks precede all child writes. READ COMMITTED verification

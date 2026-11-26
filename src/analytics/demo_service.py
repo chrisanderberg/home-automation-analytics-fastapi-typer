@@ -1,7 +1,6 @@
 """HTTP-only loading and verification; no service/database imports."""
 import csv
 from http.client import HTTPException as HTTPProtocolError
-import hashlib
 import io
 import json
 from pathlib import Path
@@ -11,6 +10,8 @@ from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, urlopen
 
 import typer
+
+from analytics.seed_fingerprint import manifest_fingerprint
 
 from analytics.calculations import EVIDENCE_FIELDS
 from analytics.demo_catalog import Definition, Scenario
@@ -69,7 +70,7 @@ def manifest_for(scenario: Scenario) -> dict[str, Any]:
 
 
 def check_manifest(state: dict[str, Any], manifest: dict[str, Any]) -> None:
-    fingerprint = hashlib.sha256(json.dumps(manifest, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+    fingerprint = manifest_fingerprint(manifest)
     if state.get('manifest') != manifest or state.get('fingerprint') != fingerprint:
         raise ServiceError('Scenario version or fingerprint conflict; changed content requires new versioned identities')
 
