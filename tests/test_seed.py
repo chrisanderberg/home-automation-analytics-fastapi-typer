@@ -1,3 +1,5 @@
+from typing import Any
+
 from fastapi.testclient import TestClient
 from analytics.app import create_app
 
@@ -62,7 +64,7 @@ def test_reject_inconsistent_manifest_before_creating_controls(database_url: str
 def test_concurrent_registrations_cannot_share_controls(database_url: str) -> None:
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier
-    barrier = Barrier(2)
+    barrier = Barrier(2, timeout=10)
     def register(scenario: str) -> int:
         with TestClient(create_app(database_url)) as client:
             barrier.wait()
@@ -92,3 +94,55 @@ def test_schema_upgrade_preserves_existing_controls(database_url: str) -> None:
         assert client.post('/seeds', json={'scenario': 'new', 'version': 1, 'controls': [{
             'definition': {'id': 'new-control'}, 'models': [], 'conditions': [], 'variants': [],
             'submissions': []}]}).status_code == 200
+
+
+def test_manifest_rejects_nul_text(database_url: str) -> None:
+    with TestClient(create_app(database_url), raise_server_exceptions=False) as client:
+        for field in ('name', 'description'):
+            manifest = {'scenario': 'invalid', 'version': 1, 'controls': [{
+                'definition': {'id': 'room', field: 'bad\x00text'}, 'models': [],
+                'conditions': [], 'variants': [], 'submissions': []}]}
+            assert client.post('/seeds', json=manifest).status_code == 422
+            assert client.get('/controls').json() == []
+
+
+def test_manifest_keys_must_be_transportable(database_url: str) -> None:
+    from test_demo_service import overview_manifest
+    with TestClient(create_app(database_url), raise_server_exceptions=False) as client:
+        for key in ('bad\x00key', 'bad\nkey', 'bad\rkey', 'bad\x7fkey', 'bad\x01key', ' key', 'key ', '☃'):
+            manifest = overview_manifest()
+            manifest['controls'][0]['submissions'][0]['key'] = key
+            assert client.post('/seeds', json=manifest).status_code == 422, repr(key)
+            assert client.get('/controls').json() == []
+
+
+def test_registration_response_survives_cleanup_and_replacement(database_url: str) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    def manifest(name: str) -> dict[str, Any]:
+        return {'scenario': 'race', 'version': 1, 'controls': [{
+            'definition': {'id': 'room', 'name': name, 'description': None},
+            'models': [], 'conditions': [], 'variants': [], 'submissions': []}]}
+
+    # Public requests exercise outcomes, without forcing an internal schedule.
+    with TestClient(create_app(database_url)) as client, ThreadPoolExecutor(max_workers=2) as executor:
+        for _ in range(80):
+            barrier = Barrier(2, timeout=10)
+            def register() -> None:
+                with TestClient(create_app(database_url)) as worker:
+                    barrier.wait()
+                    response = worker.post('/seeds', json=manifest('accepted'))
+                    assert response.status_code in (200, 409), response.text
+                    if response.status_code == 200:
+                        assert response.json()['manifest'] == manifest('accepted')
+                        assert response.json()['complete'] is True
+            def replace() -> None:
+                with TestClient(create_app(database_url)) as worker:
+                    barrier.wait()
+                    assert worker.delete('/seeds/race/1').status_code in (204, 404)
+                    assert worker.post('/seeds', json=manifest('replacement')).status_code in (200, 409)
+            futures = [executor.submit(register), executor.submit(replace)]
+            for future in futures:
+                future.result(timeout=20)
+            assert client.delete('/seeds/race/1').status_code == 204

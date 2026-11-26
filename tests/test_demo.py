@@ -82,15 +82,28 @@ def test_catalog_cases(tmp_path: Path) -> None:
         assert f'{name} v1' in listed.stdout
     result = command('haa-demo', 'generate', '--all', '--output', str(tmp_path))
     assert result.returncode == 0, result.stderr
+    emitted = [shlex.split(line) for line in result.stdout.splitlines() if line.startswith('haa-report ')]
+    expected = {
+        (control + '-v1-control', mode, variants)
+        for control in ('overview', 'comparison', 'comparison-disjoint', 'empty')
+        for mode, variants in (('view', ('before-v1',)), ('view', ('after-v1',)),
+                               ('compare', ('before-v1', 'after-v1')))
+    } | {(control + '-v1-control', 'view', ('sample-v1',)) for control in (
+        'ties-groups', 'ties-top', 'ties-bottom', 'ties-all', 'ties-singleton',
+        'diagnostics', 'precision', 'cli-only')}
+    assert {(Path(args[2]).stem, args[1], tuple(args[3:-1])) for args in emitted} == expected
+    assert len(emitted) == len(expected)
     for line in result.stdout.splitlines():
         if line.startswith('haa-report '):
             report = command(*shlex.split(line))
             assert report.returncode == 0, report.stderr
     snapshots = {path.relative_to(tmp_path): path.read_bytes() for path in tmp_path.rglob('*.csv')}
     for name in ('overview', 'ties', 'diagnostics', 'comparison', 'precision', 'empty', 'cli-only'):
-        generated = command('haa-demo', 'generate', '--scenario', name, '--output', str(tmp_path))
+        destination = tmp_path / 'individual' / name
+        generated = command('haa-demo', 'generate', '--scenario', name, '--output', str(destination))
         assert generated.returncode == 0, generated.stderr
-    assert snapshots == {path.relative_to(tmp_path): path.read_bytes() for path in tmp_path.rglob('*.csv')}
+        assert {path.relative_to(destination): path.read_bytes() for path in destination.rglob('*.csv')} == {
+            path: content for path, content in snapshots.items() if path.parts[0] == name + '-v1'}
     assert 'CLI-only' in listed.stdout
     rejected = command('haa-demo', 'seed', '--scenario', 'cli-only', '--url', 'http://127.0.0.1:1')
     assert rejected.returncode != 0

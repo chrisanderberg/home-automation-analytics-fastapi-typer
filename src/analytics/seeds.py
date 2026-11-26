@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException, Response
 from psycopg import sql
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from analytics.definitions import Definition
 from analytics.evidence import Identifier, FIELDS, Observation
@@ -18,6 +18,17 @@ class Submission(BaseModel):
     model_config = ConfigDict(extra='forbid')
     key: str = Field(min_length=1)
     payload: Observation
+
+    @field_validator('key')
+    @classmethod
+    def header_key(cls, value: str) -> str:
+        # Leading/trailing whitespace is stripped by HTTP parsers. The
+        # observation API decodes header bytes as Latin-1; interior HTAB is legal.
+        if value != value.strip(' \t') or any(
+                character != '\t' and not (32 <= ord(character) <= 126 or 128 <= ord(character) <= 255)
+                for character in value):
+            raise ValueError('Submission key must be an HTTP header byte value without edge whitespace')
+        return value
 
 
 class SeedControl(BaseModel):
@@ -30,17 +41,19 @@ class SeedControl(BaseModel):
 
     @model_validator(mode='after')
     def consistent(self) -> Self:
-        for definitions in (self.models, self.conditions, self.variants):
-            if len({item.id for item in definitions}) != len(definitions):
+        definition_sets = [{item.id for item in definitions}
+                           for definitions in (self.models, self.conditions, self.variants)]
+        for definitions, identities in zip((self.models, self.conditions, self.variants), definition_sets):
+            if len(identities) != len(definitions):
                 raise ValueError('Duplicate definition identity')
         if len({item.key for item in self.submissions}) != len(self.submissions):
             raise ValueError('Duplicate submission key')
         totals: dict[tuple[str, str, str], list[int]] = {}
         for submission in self.submissions:
             observation = submission.payload
-            for identifier, definitions in ((observation.model, self.models),
-                    (observation.condition, self.conditions), (observation.variant, self.variants)):
-                if identifier not in {item.id for item in definitions}:
+            for identifier, identities in zip(
+                    (observation.model, observation.condition, observation.variant), definition_sets):
+                if identifier not in identities:
                     raise ValueError('Submission references an undefined identity')
             key = (observation.model, observation.condition, observation.variant)
             counts = totals.setdefault(key, [0, 0, 0, 0])
@@ -59,6 +72,16 @@ class Manifest(BaseModel):
 
     @model_validator(mode='after')
     def unique_controls(self) -> Self:
+        def reject_nul(value: Any) -> None:
+            if isinstance(value, str) and '\x00' in value:
+                raise ValueError('Manifest text cannot contain NUL')
+            if isinstance(value, dict):
+                for child in value.values():
+                    reject_nul(child)
+            elif isinstance(value, list):
+                for child in value:
+                    reject_nul(child)
+        reject_nul(self.model_dump())
         if len({item.definition.id for item in self.controls}) != len(self.controls):
             raise ValueError('Duplicate control identity')
         return self
@@ -78,7 +101,7 @@ def seed_router(url: str) -> APIRouter:
                     'ON CONFLICT DO NOTHING RETURNING scenario',
                     (manifest.scenario, manifest.version, fingerprint, Jsonb(payload))).fetchone()
                 if inserted is None:
-                    row = connection.execute('SELECT manifest FROM seeds WHERE scenario = %s AND version = %s',
+                    row = connection.execute('SELECT manifest FROM seeds WHERE scenario = %s AND version = %s FOR UPDATE',
                                              (manifest.scenario, manifest.version)).fetchone()
                     if row is None or row[0] != payload:
                         raise HTTPException(409, 'Scenario manifest conflict; changed content requires new versioned identities')
@@ -89,9 +112,16 @@ def seed_router(url: str) -> APIRouter:
                                            (definition.id, definition.name, definition.description))
                         connection.execute('INSERT INTO seed_controls VALUES (%s, %s, %s)',
                                            (definition.id, manifest.scenario, manifest.version))
+                # Match cleanup's registration-then-sorted-controls lock order.
+                # Hold these locks through validation and response construction.
+                for control in sorted(manifest.controls, key=lambda item: item.definition.id):
+                    connection.execute('SELECT id FROM controls WHERE id = %s FOR UPDATE',
+                                       (control.definition.id,)).fetchone()
+                result = {'manifest': payload, 'fingerprint': fingerprint,
+                          'complete': validate_state(connection, manifest)}
         except psycopg.errors.UniqueViolation as error:
             raise HTTPException(409, 'Control collision; existing controls cannot be adopted') from error
-        return inspect(manifest.scenario, manifest.version)
+        return result
 
     @router.get('/seeds/{scenario}/{version}')
     def inspect(scenario: str, version: int) -> dict[str, Any]:

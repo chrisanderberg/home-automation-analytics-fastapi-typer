@@ -2,6 +2,7 @@ import csv
 import io
 import shlex
 from pathlib import Path
+from typing import Any
 
 import httpx
 from test_demo import command
@@ -36,7 +37,7 @@ def test_installed_seed_verify_and_rerun(live_service: str, tmp_path: Path) -> N
     assert all(httpx.get(url).status_code == 200 for url in urls)
 
 
-def overview_manifest() -> dict[str, object]:
+def overview_manifest() -> dict[str, Any]:
     def definition(identifier: str, description: str) -> dict[str, str | None]:
         return dict(id=identifier, name=None, description=description)
     return {'scenario': 'overview', 'version': 1, 'controls': [{
@@ -74,6 +75,8 @@ def test_partial_recovery_and_lost_response(live_service: str, tmp_path: Path) -
         client.post(base + '/observations', json=submission['payload'],
                     headers={'Idempotency-Key': submission['key']})  # Discard the successful response.
         before = client.get(base + '/data.csv').text
+        assert list(csv.reader(io.StringIO(before)))[1:] == [
+            ['alpha', 'occupied', 'before-v1', '100', '100', '1', '3']]
         args = ('--url', live_service, '--scenario', 'overview', '--output', str(tmp_path))
         partial = command('haa-demo', 'verify', *args)
         assert partial.returncode != 0
@@ -321,6 +324,22 @@ def test_complete_catalog_browser(live_service: str, tmp_path: Path) -> None:
         'ties-singleton-v1-control': [('1', '255, 255, 0')],
         'precision-v1-control': [('1', '127, 255, 0'), ('2', '255, 127, 0')],
     }
+    urls = [line for line in result.stdout.splitlines() if line.startswith(live_service)]
+    targets = []
+    for url in urls:
+        query = parse_qs(urlsplit(url).query)
+        targets.append((query['control'][0], query.get('mode', ['view'])[0],
+                        tuple(query.get('variant', query.get('before', [])) + query.get('after', []))))
+    expected_targets = {
+        (control + '-v1-control', mode, variants)
+        for control in ('overview', 'comparison', 'comparison-disjoint', 'empty')
+        for mode, variants in (('view', ('before-v1',)), ('view', ('after-v1',)),
+                               ('compare', ('before-v1', 'after-v1')))
+    } | {(control + '-v1-control', 'view', ('sample-v1',)) for control in (
+        'ties-groups', 'ties-top', 'ties-bottom', 'ties-all', 'ties-singleton',
+        'diagnostics', 'precision')}
+    assert set(targets) == expected_targets
+    assert len(targets) == len(expected_targets)
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
         page = browser.new_page()
@@ -388,3 +407,23 @@ def test_catalog_resume_and_individual_selection(live_service: str, tmp_path: Pa
             result = command('haa-demo', operation, *args, '--scenario', name)
             assert result.returncode == 0, result.stderr
             assert f'{name} v1: verified' in result.stdout
+
+
+def test_manifest_key_replays_through_observation_http(live_service: str) -> None:
+    manifest = overview_manifest()
+    submission = manifest['controls'][0]['submissions'][0]
+    submission['key'] = 'visible !~ interior\tspace café'
+    with httpx.Client(base_url=live_service) as client:
+        registered = client.post('/seeds', json=manifest)
+        assert registered.status_code == 200
+        control = registered.json()['manifest']['controls'][0]
+        base = '/controls/overview-v1-control'
+        for kind in ('models', 'conditions', 'variants'):
+            for definition in control[kind]:
+                assert client.post(base + '/' + kind, json=definition).status_code == 201
+        for _ in range(2):
+            assert client.post(base + '/observations', json=submission['payload'],
+                               headers={b'Idempotency-Key': submission['key'].encode('latin-1')}).status_code == 204
+        assert list(csv.reader(io.StringIO(client.get(base + '/data.csv').text)))[1:] == [
+            ['alpha', 'occupied', 'before-v1', '100', '100', '1', '3']]
+        assert client.post('/seeds', json=manifest).status_code == 200
