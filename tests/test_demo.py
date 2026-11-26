@@ -13,7 +13,7 @@ def test_installed_catalog() -> None:
     assert result.returncode == 0, result.stderr
     assert 'overview v1' in result.stdout
     assert 'offline' in result.stdout
-    assert 'seed' not in command('haa-demo', '--help').stdout
+    assert 'seed' in command('haa-demo', '--help').stdout
 
 
 def test_generate_and_run_emitted_reports(tmp_path: Path) -> None:

@@ -1,0 +1,298 @@
+import csv
+import io
+import shlex
+from pathlib import Path
+
+import httpx
+from test_demo import command
+from test_web_report import live_service  # Reuse the real Uvicorn fixture.
+
+
+def test_installed_seed_verify_and_rerun(live_service: str, tmp_path: Path) -> None:
+    args = ('--url', live_service, '--scenario', 'overview', '--output', str(tmp_path))
+    result = command('haa-demo', 'seed', *args)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert 'overview v1: verified' in result.stdout
+    export = httpx.get(live_service + '/controls/overview-v1-control/data.csv').text
+    rows = list(csv.reader(io.StringIO(export)))
+    assert ['alpha', 'occupied', 'before-v1', '100', '100', '1', '3'] in rows
+    assert len(rows) == 7
+    for operation in ('verify', 'seed'):
+        rerun = command('haa-demo', operation, *args)
+        assert rerun.returncode == 0, rerun.stdout + rerun.stderr
+        assert httpx.get(live_service + '/controls/overview-v1-control/data.csv').text == export
+    generated = tmp_path / 'overview-v1' / 'overview-v1-control.csv'
+    exported = tmp_path / 'overview-v1' / 'overview-v1-control.export.csv'
+    assert sorted(csv.reader(io.StringIO(generated.read_text()))) == sorted(rows)
+    assert exported.read_text() == export.replace('\r\n', '\n')
+    commands = [shlex.split(line) for line in result.stdout.splitlines() if line.startswith('haa-report ')]
+    assert len(commands) == 3
+    for args_list in commands:
+        report = command(*args_list)
+        assert report.returncode == 0, report.stderr
+        assert '75.000000' in report.stdout
+    urls = [line for line in result.stdout.splitlines() if line.startswith(live_service)]
+    assert len(urls) == 3
+    assert all(httpx.get(url).status_code == 200 for url in urls)
+
+
+def overview_manifest() -> dict[str, object]:
+    def definition(identifier: str, description: str) -> dict[str, str | None]:
+        return dict(id=identifier, name=None, description=description)
+    return {'scenario': 'overview', 'version': 1, 'controls': [{
+        'definition': definition('overview-v1-control', 'Overview control'),
+        'models': [definition('alpha', 'First strategy'), definition('beta', 'Second strategy'),
+                   definition('gamma', 'Third strategy')],
+        'conditions': [definition('occupied', 'Observed while occupied')],
+        'variants': [definition('before-v1', 'Initial acceptability definition'),
+                     definition('after-v1', 'Revised acceptability definition')],
+        'submissions': [dict(key=f'overview-v1-{variant}-{model}', payload=dict(
+            model=model, condition='occupied', variant=variant, acceptable_holding_ms=100,
+            unacceptable_holding_ms=100, acceptable_to_unacceptable_transitions=down,
+            unacceptable_to_acceptable_transitions=up)) for variant, model, down, up in (
+                ('before-v1', 'alpha', 1, 3), ('before-v1', 'beta', 1, 1), ('before-v1', 'gamma', 3, 1),
+                ('after-v1', 'alpha', 3, 1), ('after-v1', 'beta', 1, 3), ('after-v1', 'gamma', 1, 1))]}]}
+
+
+def test_partial_recovery_and_lost_response(live_service: str, tmp_path: Path) -> None:
+    with httpx.Client(base_url=live_service) as client:
+        assert client.post('/controls', json={'id': 'unrelated', 'description': 'keep'}).status_code == 201
+        registration = client.post('/seeds', json=overview_manifest())
+        assert registration.status_code == 200
+        control = registration.json()['manifest']['controls'][0]
+        for kind in ('models', 'conditions', 'variants'):
+            assert client.post('/controls/unrelated/' + kind, json=control[kind][0]).status_code == 201
+        assert client.post('/controls/unrelated/observations', json=control['submissions'][0]['payload'],
+                           headers={'Idempotency-Key': 'unrelated'}).status_code == 204
+        unrelated_evidence = client.get('/controls/unrelated/data.csv').text
+        base = '/controls/overview-v1-control'
+        # Stop after only some definitions, then resume through the installed command.
+        for kind in ('models', 'conditions', 'variants'):
+            for definition in control[kind][:1]:
+                assert client.post(base + '/' + kind, json=definition).status_code == 201
+        submission = control['submissions'][0]
+        client.post(base + '/observations', json=submission['payload'],
+                    headers={'Idempotency-Key': submission['key']})  # Discard the successful response.
+        before = client.get(base + '/data.csv').text
+        args = ('--url', live_service, '--scenario', 'overview', '--output', str(tmp_path))
+        partial = command('haa-demo', 'verify', *args)
+        assert partial.returncode != 0
+        assert 'partial' in partial.stderr
+        assert client.get(base + '/data.csv').text == before
+        result = command('haa-demo', 'seed', *args)
+        assert result.returncode == 0, result.stdout + result.stderr
+        rows = list(csv.reader(io.StringIO(client.get(base + '/data.csv').text)))
+        assert ['alpha', 'occupied', 'before-v1', '100', '100', '1', '3'] in rows
+        assert len(rows) == 7
+        assert client.get('/controls/unrelated').json()['description'] == 'keep'
+        assert client.get('/controls/unrelated/data.csv').text == unrelated_evidence
+        assert client.delete(base).status_code == 409
+        changed = {**submission['payload'], 'acceptable_holding_ms': 101}
+        assert client.post(base + '/observations', json=changed,
+                           headers={'Idempotency-Key': submission['key']}).status_code == 409
+        assert client.get('/seeds/overview/1').json()['complete'] is True
+
+
+def test_concurrent_installed_seeds(live_service: str, tmp_path: Path) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+    def seed(index: int) -> int:
+        result = command('haa-demo', 'seed', '--url', live_service, '--all', '--output', str(tmp_path / str(index)))
+        assert result.returncode == 0, result.stdout + result.stderr
+        return result.returncode
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        assert list(executor.map(seed, range(4))) == [0, 0, 0, 0]
+    rows = list(csv.reader(io.StringIO(httpx.get(live_service + '/controls/overview-v1-control/data.csv').text)))
+    assert len(rows) == 7
+    assert ['alpha', 'occupied', 'before-v1', '100', '100', '1', '3'] in rows
+
+
+def test_browser_emitted_links(live_service: str, tmp_path: Path) -> None:
+    from playwright.sync_api import sync_playwright
+    result = command('haa-demo', 'seed', '--url', live_service, '--all', '--output', str(tmp_path))
+    assert result.returncode == 0, result.stderr
+    urls = [line for line in result.stdout.splitlines() if line.startswith(live_service)]
+    assert len(urls) == 3
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page()
+        for url, variant, ranks in zip(urls[:2], ['before-v1', 'after-v1'], [['1', '2', '3'], ['3', '1', '2']]):
+            page.goto(url)
+            assert page.get_by_label('Control', exact=True).input_value() == 'overview-v1-control'
+            assert page.get_by_label('Evaluation variant').input_value() == variant
+            assert page.get_by_role('region', name='Ranking grid').locator('.rank').all_text_contents() == ranks
+            page.get_by_text('Scores', exact=True).click()
+            assert '75.000000' in page.inner_text('main')
+        page.goto(urls[2])
+        assert page.get_by_label('Before', exact=True).input_value() == 'before-v1'
+        assert page.get_by_label('After', exact=True).input_value() == 'after-v1'
+        assert page.get_by_role('table', name='Comparison ranks').locator('tbody tr').all_text_contents() == [
+            'betaoccupied21↑1', 'gammaoccupied32↑1', 'alphaoccupied13↓2']
+        page.get_by_text('Scores', exact=True).click()
+        assert '-50.000000' in page.inner_text('main')
+        assert '+25.000000' in page.inner_text('main')
+        page.reload()
+        assert page.get_by_label('Before', exact=True).input_value() == 'before-v1'
+        browser.close()
+
+
+def test_conflicts_are_non_mutating(live_service: str, tmp_path: Path) -> None:
+    import copy
+    args = ('--url', live_service, '--all', '--output', str(tmp_path))
+    with httpx.Client(base_url=live_service) as client:
+        # Identical public definitions cannot be adopted without registration.
+        assert client.post('/controls', json={'id': 'overview-v1-control', 'description': 'Overview control'}).status_code == 201
+        assert command('haa-demo', 'seed', *args).returncode != 0
+        assert client.get('/seeds/overview/1').status_code == 404
+        assert client.delete('/controls/overview-v1-control').status_code == 204
+        assert command('haa-demo', 'seed', *args).returncode == 0
+        baseline = client.get('/controls/overview-v1-control/data.csv').text
+        manifest = client.get('/seeds/overview/1').json()['manifest']
+        changed = copy.deepcopy(manifest)
+        changed['controls'][0]['submissions'][0]['payload']['acceptable_holding_ms'] += 1
+        assert client.post('/seeds', json=changed).status_code == 409
+        changed = copy.deepcopy(manifest)
+        changed['version'] = 2
+        assert client.post('/seeds', json=changed).status_code == 409
+        assert client.get('/seeds/overview/2').status_code == 404
+        assert client.patch('/controls/overview-v1-control/models/alpha', json={'description': 'changed'}).status_code == 200
+        for operation in ('seed', 'verify'):
+            result = command('haa-demo', operation, *args)
+            assert result.returncode != 0
+            assert 'models definition conflict' in result.stderr
+            assert 'overview' in result.stdout + result.stderr
+        assert client.get('/controls/overview-v1-control/data.csv').text == baseline
+        assert client.patch('/controls/overview-v1-control/models/alpha', json={'description': 'First strategy'}).status_code == 200
+        assert client.post('/controls/overview-v1-control/models', json={'id': 'extra'}).status_code == 201
+        assert command('haa-demo', 'seed', *args).returncode != 0
+        assert client.delete('/controls/overview-v1-control/models/extra').status_code == 204
+        payload = manifest['controls'][0]['submissions'][0]['payload']
+        assert client.post('/controls/overview-v1-control/observations', json=payload,
+                           headers={'Idempotency-Key': 'outside-manifest'}).status_code == 204
+        altered = client.get('/controls/overview-v1-control/data.csv').text
+        assert altered != baseline
+        for operation in ('seed', 'verify'):
+            result = command('haa-demo', operation, *args)
+            assert result.returncode != 0
+            assert 'submission' in result.stderr
+            assert client.get('/controls/overview-v1-control/data.csv').text == altered
+
+
+def test_cli_selection_and_unavailable_service(tmp_path: Path) -> None:
+    for operation in ('seed', 'verify'):
+        for selection in ([], ['--scenario', 'missing'], ['--scenario', 'overview', '--all']):
+            result = command('haa-demo', operation, '--url', 'http://127.0.0.1:1', *selection,
+                             '--output', str(tmp_path))
+            assert result.returncode != 0
+        result = command('haa-demo', operation, '--url', 'http://127.0.0.1:1', '--all', '--output', str(tmp_path))
+        assert result.returncode != 0
+        assert 'resume' in result.stderr
+        assert 'Completed scenarios: none' in result.stderr
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_restart_without_local_receipts(database_url: str, tmp_path: Path) -> None:
+    from collections.abc import Iterator
+    from contextlib import contextmanager
+    import os
+    import shutil
+    import socket
+    import subprocess
+    import sys
+    import time
+
+    @contextmanager
+    def process() -> Iterator[str]:
+        with socket.socket() as sock:
+            sock.bind(('127.0.0.1', 0))
+            sock.listen()
+            url = f'http://127.0.0.1:{sock.getsockname()[1]}'
+            server = subprocess.Popen([sys.executable, '-m', 'uvicorn', 'analytics.app:create_app',
+                '--factory', '--fd', str(sock.fileno()), '--log-level', 'error'], pass_fds=(sock.fileno(),),
+                env={**os.environ, 'DATABASE_URL': database_url})
+            try:
+                deadline = time.monotonic() + 10
+                while True:
+                    try:
+                        if httpx.get(url + '/controls', timeout=0.2).status_code == 200:
+                            break
+                    except httpx.TransportError:
+                        pass
+                    assert server.poll() is None and time.monotonic() < deadline, 'Service failed to start'
+                    time.sleep(0.02)
+                yield url
+            finally:
+                server.terminate()
+                server.wait(timeout=10)
+
+    with process() as url:
+        assert httpx.get(url + '/controls').json() == []  # Startup is passive.
+        registration = httpx.post(url + '/seeds', json=overview_manifest())
+        assert registration.status_code == 200
+        assert registration.json()['complete'] is False
+        partial = registration.json()
+    with process() as url:
+        assert httpx.get(url + '/seeds/overview/1').json() == partial
+        result = command('haa-demo', 'seed', '--url', url, '--all', '--output', str(tmp_path / 'first'))
+        assert result.returncode == 0, result.stderr
+        state = httpx.get(url + '/seeds/overview/1').json()
+        evidence = httpx.get(url + '/controls/overview-v1-control/data.csv').text
+    shutil.rmtree(tmp_path / 'first')
+    with process() as url:
+        assert httpx.get(url + '/seeds/overview/1').json() == state
+        assert httpx.get(url + '/controls/overview-v1-control/data.csv').text == evidence
+        for operation in ('verify', 'seed'):
+            result = command('haa-demo', operation, '--url', url, '--all', '--output', str(tmp_path / 'second'))
+            assert result.returncode == 0, result.stderr
+        assert httpx.get(url + '/controls/overview-v1-control/data.csv').text == evidence
+
+
+def test_truncated_registration_response_can_be_retried(live_service: str, tmp_path: Path) -> None:
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    import threading
+
+    class InterruptedResponse(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            payload = self.rfile.read(int(self.headers['Content-Length']))
+            response = httpx.post(live_service + self.path, content=payload,
+                                  headers={'Content-Type': 'application/json'})
+            assert response.status_code == 200
+            self.send_response(200)
+            self.send_header('Content-Length', str(len(response.content)))
+            self.end_headers()
+            self.wfile.write(response.content[:10])
+            self.close_connection = True
+
+        def log_message(self, format: str, *args: object) -> None:
+            pass
+
+    with ThreadingHTTPServer(('127.0.0.1', 0), InterruptedResponse) as proxy:
+        thread = threading.Thread(target=proxy.serve_forever)
+        thread.start()
+        try:
+            result = command('haa-demo', 'seed', '--url', f'http://127.0.0.1:{proxy.server_port}',
+                             '--all', '--output', str(tmp_path))
+            assert result.returncode != 0
+            assert 'Traceback' not in result.stderr
+            assert 'response interrupted' in result.stderr
+        finally:
+            proxy.shutdown()
+            thread.join(timeout=5)
+    assert httpx.get(live_service + '/seeds/overview/1').json()['complete'] is False
+    result = command('haa-demo', 'seed', '--url', live_service, '--all', '--output', str(tmp_path))
+    assert result.returncode == 0, result.stderr
+    rows = list(csv.reader(io.StringIO(httpx.get(live_service + '/controls/overview-v1-control/data.csv').text)))
+    assert ['alpha', 'occupied', 'before-v1', '100', '100', '1', '3'] in rows
+
+
+def test_verify_rejects_registered_content_with_different_fingerprint(live_service: str, tmp_path: Path) -> None:
+    import json
+    manifest = json.loads(json.dumps(overview_manifest()))
+    manifest['controls'][0]['models'][0]['description'] = 'Different scenario content'
+    registration = httpx.post(live_service + '/seeds', json=manifest)
+    assert registration.status_code == 200
+    for operation in ('verify', 'seed'):
+        result = command('haa-demo', operation, '--url', live_service, '--all', '--output', str(tmp_path))
+        assert result.returncode != 0
+        assert 'fingerprint' in result.stderr or 'manifest conflict' in result.stderr
+    assert httpx.get(live_service + '/seeds/overview/1').json() == registration.json()
+    assert httpx.get(live_service + '/controls/overview-v1-control/models').json() == []

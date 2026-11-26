@@ -117,4 +117,6 @@ def create_app(database_url: str | None = None) -> FastAPI:
     register_children('variants', 'variant')
     from analytics.web_reporting import report_router
     app.include_router(report_router(url))
+    from analytics.seeds import seed_router
+    app.include_router(seed_router(url))
     return app

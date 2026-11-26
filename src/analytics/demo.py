@@ -22,7 +22,7 @@ def list_scenarios() -> None:
     """List available scenarios and their current availability."""
     for scenario in CATALOG:
         typer.echo(f'{scenario.name} v{scenario.version}: {scenario.description} '
-                   'offline generation; service-compatible data, service loading not yet available.')
+                   'offline generation and service seed/verify.')
 
 
 def write_evidence(path: Path, control: Control) -> None:
@@ -68,3 +68,45 @@ def generate(
     except OSError as error:
         typer.echo(f'Error: {error}', err=True)
         raise typer.Exit(1) from error
+
+
+def service_operation(url: str, output: Path, scenario: str | None, all_scenarios: bool, seed: bool) -> None:
+    from analytics.demo_service import Service, ServiceError, run_scenario
+
+    if (scenario is None) == (not all_scenarios):
+        raise typer.BadParameter('Select exactly one of --scenario NAME or --all')
+    selected = [item for item in CATALOG if all_scenarios or item.name == scenario]
+    if not selected:
+        raise typer.BadParameter(f'Unknown scenario: {scenario}. Use haa-demo list.')
+    completed: list[str] = []
+    try:
+        service = Service(url)
+        for item in selected:
+            typer.echo(f'{item.name} v{item.version}: {"seeding" if seed else "verifying"}')
+            run_scenario(service, item, output, seed)
+            completed.append(item.name)
+    except (ServiceError, OSError, ValueError) as error:
+        typer.echo(f'Error: {error}. Completed scenarios: {", ".join(completed) or "none"}', err=True)
+        raise typer.Exit(1) from None
+
+
+@app.command()
+def seed(
+    url: Annotated[str, typer.Option(help='Explicit target service URL.')],
+    output: Annotated[Path, typer.Option()] = Path('demo-output'),
+    scenario: Annotated[str | None, typer.Option()] = None,
+    all_scenarios: Annotated[bool, typer.Option('--all')] = False,
+) -> None:
+    """Load or resume a scenario and verify its definitions, history and evidence."""
+    service_operation(url, output, scenario, all_scenarios, True)
+
+
+@app.command()
+def verify(
+    url: Annotated[str, typer.Option(help='Explicit target service URL.')],
+    output: Annotated[Path, typer.Option()] = Path('demo-output'),
+    scenario: Annotated[str | None, typer.Option()] = None,
+    all_scenarios: Annotated[bool, typer.Option('--all')] = False,
+) -> None:
+    """Verify a complete scenario and export evidence without changing service data."""
+    service_operation(url, output, scenario, all_scenarios, False)

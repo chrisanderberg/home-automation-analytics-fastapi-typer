@@ -235,7 +235,7 @@ Run those commands in the same working directory, with the installed commands
 on PATH, or prefix each with `uv run --no-dev`. Repeating generation overwrites
 the same per-control CSV with identical evidence. The current catalog contains
 only overview v1. Listing and generation need no service, database, or network
-after installation. Service lifecycle commands are not available yet.
+after installation. Seed and verify use only HTTP; the client does not need service extras.
 
 The overview has three models under the occupied condition. Each observation
 has 100 ms in each acceptability state. With equal holding durations, stationary
@@ -249,3 +249,49 @@ place and 25 percentage points. There are no diagnostics or exclusions.
 Colors use rank-group midpoints; exact RGB expectations are printed by
 generation. These definitions and stable observation keys live in one reusable
 catalog, alongside independently specified evidence totals and expectations.
+
+
+### Repeatable service overview
+
+Start the service using the installation instructions above and apply its schema
+with `alembic upgrade head`. Startup and restart never seed or reset data.
+Then explicitly select the target and scenario:
+
+```sh
+haa-demo seed --url http://localhost:8000 --scenario overview --output workflow-output/demo
+haa-demo verify --url http://localhost:8000 --all --output workflow-output/demo
+```
+
+Both commands require `--url` and exactly one of `--scenario NAME` or `--all`.
+The default output directory is `demo-output`. Successful runs print per-control
+offline CSV and exported CSV paths, installed `haa-report` commands, expected
+outcomes, and standalone/comparison browser URLs with the actual variants.
+Exports are compared by identities and exact counter values, regardless of row
+order. Run the printed commands or open the printed URLs directly.
+
+Seed registration and initial control creation are one transaction. The service
+stores a versioned manifest, SHA-256 content fingerprint and exclusive control
+ownership. Pre-existing controls cannot be adopted, even when their definitions
+match. `POST /seeds` accepts a manifest containing `scenario`, positive `version`,
+and `controls`; each control contains its `definition`, `models`, `conditions`,
+`variants` and ordered `submissions` with `key` and observation `payload`.
+Definitions use the existing public definition format. Submission payloads use
+the existing observation format. Registration returns the normalized manifest,
+its fingerprint and whether loading is complete. `GET /seeds/{scenario}/{version}`
+verifies the persisted state in one committed snapshot and returns the same
+information. Invalid manifests return 422, absent registrations 404, and
+collisions or state conflicts 409. Registrations are not authentication.
+
+The client creates missing definitions and submits observations through the
+ordinary public endpoints. Identical stable-key retries do not add evidence.
+After interruption, rerun the same seed command. A partial seed is resumable only
+when definitions and submission history are consistent subsets of its manifest
+and evidence agrees with that history. Final verification requires every intended
+definition and submission. A completed rerun leaves evidence unchanged. Local
+output files are not ownership receipts and may be regenerated after loss.
+
+`verify` does not change service data. It fails on incomplete seeds and explains
+how to resume. Both commands return a nonzero exit on conflicts or transport
+failure and report completed scenarios. They never overwrite conflicting service
+data. Changed catalog content requires new versioned identities; unexpected
+edits must be investigated before retrying. Cleanup is not implemented yet.

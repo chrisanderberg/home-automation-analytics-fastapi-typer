@@ -1,0 +1,149 @@
+"""Service-owned manifests for explicit, repeatable scenario loading."""
+import hashlib
+import json
+from typing import Any, Self
+
+import psycopg
+from fastapi import APIRouter, HTTPException
+from psycopg import sql
+from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from analytics.definitions import Definition
+from analytics.evidence import Identifier, FIELDS, Observation
+
+
+class Submission(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    key: str = Field(min_length=1)
+    payload: Observation
+
+
+class SeedControl(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    definition: Definition
+    models: list[Definition]
+    conditions: list[Definition]
+    variants: list[Definition]
+    submissions: list[Submission]
+
+    @model_validator(mode='after')
+    def consistent(self) -> Self:
+        for definitions in (self.models, self.conditions, self.variants):
+            if len({item.id for item in definitions}) != len(definitions):
+                raise ValueError('Duplicate definition identity')
+        if len({item.key for item in self.submissions}) != len(self.submissions):
+            raise ValueError('Duplicate submission key')
+        totals: dict[tuple[str, str, str], list[int]] = {}
+        for submission in self.submissions:
+            observation = submission.payload
+            for identifier, definitions in ((observation.model, self.models),
+                    (observation.condition, self.conditions), (observation.variant, self.variants)):
+                if identifier not in {item.id for item in definitions}:
+                    raise ValueError('Submission references an undefined identity')
+            key = (observation.model, observation.condition, observation.variant)
+            counts = totals.setdefault(key, [0, 0, 0, 0])
+            for index, field in enumerate(FIELDS[3:]):
+                counts[index] += getattr(observation, field)
+                if counts[index] > 9223372036854775807:
+                    raise ValueError('Manifest exceeds the accumulated counter limit')
+        return self
+
+
+class Manifest(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    scenario: Identifier
+    version: int = Field(strict=True, gt=0, le=2147483647)
+    controls: list[SeedControl] = Field(min_length=1)
+
+    @model_validator(mode='after')
+    def unique_controls(self) -> Self:
+        if len({item.definition.id for item in self.controls}) != len(self.controls):
+            raise ValueError('Duplicate control identity')
+        return self
+
+
+def seed_router(url: str) -> APIRouter:
+    router = APIRouter()
+
+    @router.post('/seeds')
+    def register(manifest: Manifest) -> dict[str, Any]:
+        payload = manifest.model_dump()
+        fingerprint = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+        try:
+            with psycopg.connect(url) as connection:
+                inserted = connection.execute(
+                    'INSERT INTO seeds (scenario, version, fingerprint, manifest) VALUES (%s, %s, %s, %s) '
+                    'ON CONFLICT DO NOTHING RETURNING scenario',
+                    (manifest.scenario, manifest.version, fingerprint, Jsonb(payload))).fetchone()
+                if inserted is None:
+                    row = connection.execute('SELECT manifest FROM seeds WHERE scenario = %s AND version = %s',
+                                             (manifest.scenario, manifest.version)).fetchone()
+                    if row is None or row[0] != payload:
+                        raise HTTPException(409, 'Scenario manifest conflict; changed content requires new versioned identities')
+                else:
+                    for control in sorted(manifest.controls, key=lambda item: item.definition.id):
+                        definition = control.definition
+                        connection.execute('INSERT INTO controls (id, name, description) VALUES (%s, %s, %s)',
+                                           (definition.id, definition.name, definition.description))
+                        connection.execute('INSERT INTO seed_controls VALUES (%s, %s, %s)',
+                                           (definition.id, manifest.scenario, manifest.version))
+        except psycopg.errors.UniqueViolation as error:
+            raise HTTPException(409, 'Control collision; existing controls cannot be adopted') from error
+        return inspect(manifest.scenario, manifest.version)
+
+    @router.get('/seeds/{scenario}/{version}')
+    def inspect(scenario: str, version: int) -> dict[str, Any]:
+        with psycopg.connect(url) as connection:
+            connection.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
+            row = connection.execute('SELECT manifest, fingerprint FROM seeds WHERE scenario = %s AND version = %s',
+                                     (scenario, version)).fetchone()
+            if row is None:
+                raise HTTPException(404, 'Unknown seed registration')
+            return {'manifest': row[0], 'fingerprint': row[1], 'complete': validate_state(connection, Manifest.model_validate(row[0]))}
+
+    return router
+
+
+def validate_state(connection: psycopg.Connection[Any], manifest: Manifest) -> bool:
+    """Check one committed snapshot, including provenance rather than just totals."""
+    complete = True
+    for control in manifest.controls:
+        identifier = control.definition.id
+        def conflict(detail: str) -> None:
+            raise HTTPException(409, f'{manifest.scenario} v{manifest.version}, {identifier}: {detail}')
+        owner = connection.execute('SELECT scenario, version FROM seed_controls WHERE control_id = %s',
+                                   (identifier,)).fetchone()
+        if owner != (manifest.scenario, manifest.version):
+            conflict('ownership conflict')
+        with connection.cursor(row_factory=dict_row) as cursor:
+            cursor.execute('SELECT id, name, description FROM controls WHERE id = %s', (identifier,))
+            if cursor.fetchone() != control.definition.model_dump():
+                conflict('control definition conflict')
+            for table in ('models', 'conditions', 'variants'):
+                expected = {item.id: item.model_dump() for item in getattr(control, table)}
+                cursor.execute(sql.SQL('SELECT id, name, description FROM {} WHERE control_id = %s').format(
+                    sql.Identifier(table)), (identifier,))
+                actual = {row['id']: row for row in cursor.fetchall()}
+                if any(expected.get(key) != value for key, value in actual.items()):
+                    conflict(f'{table} definition conflict')
+                complete = complete and actual == expected
+        intended = {item.key: item.payload.model_dump() for item in control.submissions}
+        recorded = dict(connection.execute('SELECT key, payload FROM submissions WHERE control_id = %s',
+                                           (identifier,)).fetchall())
+        if any(intended.get(key) != value for key, value in recorded.items()):
+            conflict('unexpected or changed submission; restore the intended scenario before retrying')
+        complete = complete and recorded == intended
+        totals: dict[tuple[str, ...], list[int]] = {}
+        for payload in recorded.values():
+            key = tuple(payload[field] for field in FIELDS[:3])
+            counts = totals.setdefault(key, [0, 0, 0, 0])
+            for index, field in enumerate(FIELDS[3:]):
+                counts[index] += payload[field]
+        rows = connection.execute(sql.SQL('SELECT {} FROM evidence WHERE control_id = %s').format(
+            sql.SQL(', ').join(map(sql.Identifier, FIELDS))), (identifier,)).fetchall()
+        actual_totals = {tuple(row[:3]): list(row[3:]) for row in rows}
+        if actual_totals != totals:
+            conflict('evidence does not agree with recorded submissions')
+    return complete
