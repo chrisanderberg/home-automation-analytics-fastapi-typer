@@ -81,3 +81,47 @@ on retries; documentation explains how to inspect after a lost response.
 No new Docker deployment or packaged-wheel validation was run in this slice.
 No known cleanup implementation blocker remains. Next action: parent integrate
 this branch with ticket 04 and perform the planned independent feature reviews.
+
+### Independent Spec P2 disposition, 2026-11-26
+
+Review baseline: `23ad6b108f33080f7b752d7b594ae98fb8e4b1c0`.
+Finding: `seeds.validate_state` rejected additional/changed definitions but
+classified missing intended definitions as partial. After publicly seeding empty,
+`DELETE /controls/empty-v1-control/models/a` succeeded without evidence;
+inspection called it partial, seed recreated it, and clean accepted altered data.
+
+Disposition: prevent ordinary deletion of intended seed-owned definitions,
+including evidence-free models, conditions and variants. The persisted manifest
+identifies protected definitions. The existing parent lock serializes ordinary
+deletion with cleanup; reading ownership takes no registration lock, avoiding
+inversion of cleanup's registration-then-control lock order. Dedicated verified
+cleanup still removes complete and valid partial seeds. Extra unused definitions
+and nonseed data retain ordinary deletion behavior. This is the smallest fix
+within the authorized seed lifecycle boundary of ADR 0006; no history schema,
+force mode, broad deletion API, or helper refactor is needed. It prevents the
+ambiguous state through public operations rather than diagnosing prior direct
+SQL deletion or data already altered by the old implementation.
+
+TDD reproduction used installed `haa-demo` and public HTTP against a new isolated
+PostgreSQL 18 cluster. The new empty-scenario test failed with 204 instead of 409
+before the fix. Initial cluster setup failed on a library path and was corrected
+before that reproduction. Tests add complete-state/rerun/cleanup assertions for
+all three child definition kinds and five concurrent ordinary-delete/cleanup
+attempts. No mocks or new SQL test seams were added.
+
+Verification: `uv run pytest tests/test_demo_cleanup.py
+ tests/test_demo_service.py tests/test_maintenance.py -q` with the disposable
+cluster passed. This covers valid partial resume/cleanup, complete empty seeds,
+ordinary unrelated deletion and evidence protection, and concurrent public writes.
+`uv run mypy src tests` passed for 33 source files. Full suite, browser, Docker
+and wheel checks were not rerun for this narrow fix. Simultaneous requests do not
+force every database interleaving; transaction/lock analysis supplements them.
+
+Local self-review inspected the full diff against the baseline for Standards and
+Spec, with no remaining findings in this slice. This is not final independent
+re-review. CodeRabbit and PR work were not requested and were not performed.
+Acceptance checkboxes remain satisfied with the corrected deletion boundary.
+No persistent development data changed. Implementation and this record are in
+the commit titled `Protect intended seed definitions from ordinary deletion`.
+Latest integration was merged before completion and was already up to date at
+the baseline above. Next action: parent independent re-review and integration.

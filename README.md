@@ -322,7 +322,11 @@ when matching control names exist. There is no adoption or force option.
 Restore unintended metadata or remove unused extra definitions through ordinary
 API operations before retrying. Outside observations cannot be erased through
 cleanup; retain that scenario and inspect its data. Ordinary evidence-backed
-deletion protection remains in place.
+deletion protection remains in place. Intended seed definitions also reject ordinary
+deletion with 409, even without evidence; use verified scenario cleanup. This
+keeps missing definitions attributable to interrupted creation rather than later
+deletion. Unused extra definitions and unrelated controls retain ordinary deletion
+behavior.
 
 The command reports each cleaned scenario. A failure returns a nonzero exit
 status and lists completed scenarios; earlier successful deletions stay committed.

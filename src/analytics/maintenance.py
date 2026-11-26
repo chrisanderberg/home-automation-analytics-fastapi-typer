@@ -47,6 +47,16 @@ def delete_definition(url: str, control: str, kind: str, identifier: str) -> Non
             # their FK. Lock it first so ingestion and deletion use the same order.
             if connection.execute('SELECT id FROM controls WHERE id = %s FOR UPDATE', (control,)).fetchone() is None:
                 raise HTTPException(404, 'Unknown control')
+            # Ownership is immutable while this parent lock is held. Read the
+            # manifest without locking its row: cleanup locks registration first.
+            owner = connection.execute(
+                'SELECT manifest FROM seeds JOIN seed_controls USING (scenario, version) '
+                'WHERE control_id = %s', (control,)).fetchone()
+            if owner is not None:
+                intended = next(item for item in owner[0]['controls']
+                                if item['definition']['id'] == control)
+                if kind == 'controls' or any(item['id'] == identifier for item in intended[kind]):
+                    raise HTTPException(409, 'Seed-owned definition; use verified scenario cleanup')
             if kind == 'controls':
                 for child in ('models', 'conditions', 'variants'):
                     connection.execute(sql.SQL('DELETE FROM {} WHERE control_id = %s').format(sql.Identifier(child)), (control,))

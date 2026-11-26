@@ -144,3 +144,41 @@ def test_catalog_cleanup_and_offline_exceptions(live_service: str, tmp_path: Pat
         assert f'{name} v1: cleaned' in result.stdout
         assert httpx.get(f'{live_service}/seeds/{name}/1').status_code == 404
     assert [item['id'] for item in httpx.get(live_service + '/controls').json()] == ['unrelated']
+
+
+def test_empty_seed_intended_definitions_cannot_be_deleted(live_service: str, tmp_path: Path) -> None:
+    args = ('--url', live_service, '--scenario', 'empty')
+    assert command('haa-demo', 'seed', *args, '--output', str(tmp_path)).returncode == 0
+    state = httpx.get(live_service + '/seeds/empty/1').json()
+    assert state['complete'] is True
+    base = live_service + '/controls/empty-v1-control'
+    for kind in ('models', 'conditions', 'variants'):
+        identifier = state['manifest']['controls'][0][kind][0]['id']
+        response = httpx.delete(f'{base}/{kind}/{identifier}')
+        assert response.status_code == 409, response.text
+        assert httpx.get(f'{base}/{kind}/{identifier}').status_code == 200
+    assert httpx.get(live_service + '/seeds/empty/1').json()['complete'] is True
+    assert command('haa-demo', 'seed', *args, '--output', str(tmp_path)).returncode == 0
+    assert command('haa-demo', 'clean', *args).returncode == 0
+
+
+def test_intended_definition_delete_races_with_cleanup(live_service: str, tmp_path: Path) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    for _ in range(5):
+        assert command('haa-demo', 'seed', '--url', live_service, '--scenario', 'empty',
+                       '--output', str(tmp_path)).returncode == 0
+        barrier = Barrier(2)
+
+        def remove(path: str) -> int:
+            barrier.wait()
+            return httpx.delete(live_service + path).status_code
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            ordinary = pool.submit(remove, '/controls/empty-v1-control/models/a')
+            cleanup = pool.submit(remove, '/seeds/empty/1')
+            assert ordinary.result() in (409, 404)
+            assert cleanup.result() == 204
+        assert httpx.get(live_service + '/seeds/empty/1').status_code == 404
+        assert httpx.get(live_service + '/controls/empty-v1-control').status_code == 404
