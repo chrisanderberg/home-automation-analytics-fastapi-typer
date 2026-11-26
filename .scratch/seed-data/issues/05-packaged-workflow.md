@@ -5,14 +5,14 @@ Blocked by: 03: Clean owned scenarios without deleting unrelated data; 04: Compl
 
 **What to build:** Deliver one clean, documented demo workflow from packaged service startup through scenario inspection, repeatable loading, verification, and cleanup, replacing obsolete development examples. Parent: the seed-data specification in this feature directory.
 
-- [ ] Replace the old hard-coded operator seed implementation and obsolete demo instructions with the shared catalog workflow. Update dependent operator/restart/offline verification tools so there is one supported dataset source.
-- [ ] Include no legacy-demo migration, adoption mechanism, compatibility mode, legacy-detection output, or duplicate old/new catalogs. Existing development data is disposable as authorized; do not build preservation machinery for it.
+- [x] Replace the old hard-coded operator seed implementation and obsolete demo instructions with the shared catalog workflow. Update dependent operator/restart/offline verification tools so there is one supported dataset source.
+- [x] Include no legacy-demo migration, adoption mechanism, compatibility mode, legacy-detection output, or duplicate old/new catalogs. Existing development data is disposable as authorized; do not build preservation machinery for it.
 - [ ] Validate installation and schema setup against a clean development deployment using the Docker-built application, not only source-level test servers. Keep automated checks on disposable deployments; any one-time reset is restricted to the explicitly authorized project development database.
 - [ ] Follow the documented start-service, seed-examples, open-report workflow and verify that the actually running service responds at emitted URLs with populated overview data. Do not infer deployment success from tests against another process or port.
 - [ ] Verify complete catalog lifecycle: offline generation, service loading, export equivalence, unchanged reruns, interrupted-run recovery, conflict reporting, selected cleanup, whole-catalog cleanup, and reseeding. Confirm ordinary startup/restart never seeds or clears data.
 - [ ] Confirm scenario ownership survives restart and local artifact removal, CLI reports remain offline-capable, and cleanup preserves unrelated controls created through the public API. Exercise concurrency guarantees through supported public boundaries and record evidence limits accurately.
 - [ ] Inspect representative browser and terminal reports from the same scenarios, including populated/empty states, diagnostics, ties/colors, exact values, long identifiers, and paired comparisons. Browser links and printed commands must be directly usable.
-- [ ] Complete the user guide with commands, service URL/output options, scenario descriptions, expected outcomes, offline-only cases, safe reruns, partial progress, conflict handling, and scoped cleanup. Clearly distinguish the one-time disposable-development reset from normal commands.
+- [x] Complete the user guide with commands, service URL/output options, scenario descriptions, expected outcomes, offline-only cases, safe reruns, partial progress, conflict handling, and scoped cleanup. Clearly distinguish the one-time disposable-development reset from normal commands.
 - [ ] Run relevant integrated CLI/service/browser tests, strict type checks, and the packaged deployment workflow. Record actual commands, results, failures resolved, and verification limits; do not inherit historical passes as new evidence.
 - [ ] Complete independent Standards and Spec reviews against a fixed implementation baseline, address findings, and distinguish local review from any separately requested CodeRabbit execution. Configuration alone does not count as a CodeRabbit run.
 - [ ] Reconcile all feature acceptance criteria and dated completion notes, record implementation commits and remaining gaps, commit tracker updates, and verify the final commit and working tree before handoff.
@@ -20,3 +20,47 @@ Blocked by: 03: Clean owned scenarios without deleting unrelated data; 04: Compl
 ## Comments
 
 The user approved starting clean because the application has never been released to production. This does not relax the new workflow's normal ownership and conflict protections. Earlier tickets must already test the behavior they introduce; this ticket verifies their integration and packaged operation rather than postponing all verification until the end.
+
+### 2026-11-26 implementation handoff
+
+Implementation commit: `e0149ab8d4563b9338486b497ec0a358d1b937b3`.
+Baseline: `8f6b9a5ab13704b9e5b82b757b62ef267a4f35d1`; latest
+`seed-data-integration` merged with no additional changes required.
+
+Replaced the hard-coded operator dataset with installed haa-demo/haa-report
+commands. Disposable verification now covers all scenarios, emitted HTTP links,
+complete reruns, offline reports, restart verification before reseeding, removal
+of local catalog artifacts, selected/all cleanup, unrelated controls, and reseeding.
+Updated operations and manual inspection instructions. Existing lifecycle and
+browser regression tests retain their independent expected values.
+
+Checks actually run:
+
+- `uv run mypy src tests migrations scripts`: passed, 41 files.
+- `git diff --check`: passed.
+- `PG_BIN=/path/to/postgresql/bin uv run python scripts/verify_restart.py`:
+  passed with the extracted PostgreSQL library directory supplied through
+  LD_LIBRARY_PATH, using a newly created disposable cluster. An initial attempt
+  lacked libpq; corrected the library path and reran successfully.
+- `uv run python scripts/verify_compose.py`: blocked at docker info by socket
+  permission denial. No container build, migration, or packaged report validation
+  is claimed. Parent must obtain authorized Docker access and rerun this command.
+- Initial pytest attempt used an inactive maintenance connection: 105 passed,
+  82 database setup errors. A new isolated cluster was started for the rerun.
+
+Local review: implementation diff inspected; independent Standards and Spec
+reviews remain for parent. CodeRabbit was not run. No actual development data
+was changed. Packaged browser inspection, clean project deployment, and final
+feature reconciliation remain unchecked until parent records the corresponding
+evidence. Source-level HTTP report checks are not packaged browser inspection.
+
+Next action after authorized Docker access: run
+`uv run python scripts/verify_compose.py`, then follow docs/operations.md for the
+explicitly authorized clean development setup and inspect emitted browser URLs.
+
+Final isolated rerun: `TEST_DATABASE_URL=<disposable-maintenance-url> uv run pytest -q`
+passed all 187 tests in 88.92 seconds, with one existing Starlette/httpx deprecation
+warning. The temporary PostgreSQL cluster was stopped afterward. The separate
+restart check also passed after the artifact-removal change. Full integration
+coverage includes source-service browser tests; packaged browser evidence remains
+outstanding. No new independent review or CodeRabbit pass is claimed.
