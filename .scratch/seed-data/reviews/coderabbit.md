@@ -1,0 +1,140 @@
+# CodeRabbit seed-data review
+
+Baseline: `1680980e8f5864699e8b479717323ffdfe85ccd8`
+Reviewed head: `37fd7676dfbf6c92ab6fac283d9f5c6d6e305cc8`
+
+CodeRabbit CLI authentication was valid. First attempt failed with a recoverable
+WebSocket-closed connection error before returning findings. Retrying the same
+scope completed successfully: 11 findings, one major and ten minor. No Git remote
+was configured; CodeRabbit used its free CLI allowance.
+
+Command:
+
+```sh
+coderabbit review --agent --fresh --committed \
+  --base-commit 1680980e8f5864699e8b479717323ffdfe85ccd8 \
+  --config docs/agents/review.md AGENTS.md GLOSSARY.md \
+  docs/adr/0006-register-seed-ownership-for-safe-cleanup.md \
+  .scratch/seed-data/spec.md .scratch/seed-data/issues/01-offline-overview.md \
+  .scratch/seed-data/issues/02-repeatable-seeding.md \
+  .scratch/seed-data/issues/03-owned-cleanup.md \
+  .scratch/seed-data/issues/04-scenario-catalog.md \
+  .scratch/seed-data/issues/05-packaged-workflow.md
+```
+
+Separate agent reviews of the same fixed diff returned zero actionable Standards
+findings and zero actionable Spec findings. Those source reviews did not execute
+CodeRabbit or independently rerun historical tests.
+
+## CodeRabbit findings
+
+### 1. minor: Present selected cleanup and catalog cleanup as alternatives.
+
+Location: `docs/operations.md:60`
+
+**Present selected cleanup and catalog cleanup as alternatives.**
+
+If the reader runs both commands, Line 59 removes `overview`. This command then stops at the missing `overview` registration and leaves the other scenarios loaded. The README documents this stop behavior. Separate the commands with an explicit “or” instruction.
+
+Disposition: pending validation/fix.
+
+### 2. minor: Verify the scenario that the preceding command seeds.
+
+Location: `README.md:262`
+
+**Verify the scenario that the preceding command seeds.**
+
+On a clean service, Line 261 loads only `overview`. This command then verifies the whole catalog and fails on the first unloaded scenario. Use `--scenario overview` here, or change the seed command to `--all`.
+
+Disposition: pending validation/fix.
+
+### 3. minor: Bound the registration race barrier.
+
+Location: `tests/test_seed.py:65`
+
+**Bound the registration race barrier.**
+
+If one `TestClient` raises during startup, the other worker waits indefinitely at `barrier.wait()`. The executor then cannot exit to report the setup failure. Add a timeout to `Barrier(2)` so the test terminates when one worker never arrives.
+
+Disposition: pending validation/fix.
+
+### 4. minor: Test individual generation in empty directories.
+
+Location: `tests/test_demo.py:90`
+
+**Test individual generation in empty directories.**
+
+If `generate --scenario ties` exits successfully without writing files, the files from `--all` still satisfy the final comparison. Generate each scenario into a fresh directory, then compare its file set and contents with its portion of the bulk output.
+
+Disposition: pending validation/fix.
+
+### 5. minor: Require the catalog links before checking browser rendering.
+
+Location: `tests/test_demo_service.py:327`
+
+**Require the catalog links before checking browser rendering.**
+
+If `seed --all` omits the precision link, the CSV checks still pass and the precision browser assertions never run. Assert the expected set of control, mode, and variant targets before navigating. Keep the existing rendering assertions for each target.
+
+Disposition: pending validation/fix.
+
+### 6. minor: Assert which report commands the full catalog emits.
+
+Location: `tests/test_demo.py:85`
+
+**Assert which report commands the full catalog emits.**
+
+If `generate --all` emits only the overview commands, this loop still passes. The later literal report test opens CSVs directly, so it does not catch the missing commands. Assert the expected scenario, report mode, and variant combinations before executing the emitted commands.
+
+Disposition: pending validation/fix.
+
+### 7. major: Return the registration that this POST accepted.
+
+Location: `src/analytics/seeds.py:94`
+
+**Return the registration that this POST accepted.**
+
+This call opens a new transaction after the insert commits. If cleanup removes the registration and another POST reuses the scenario and version before this read, the first POST returns `200` with the replacement manifest and fingerprint. Build the response from the accepted registration in the registration transaction. Keep state validation consistent and preserve successful retries of an identical manifest. ([psycopg.org](https://www.psycopg.org/psycopg3/docs/basic/usage.html?utm_source=openai))
+
+Disposition: pending validation/fix.
+
+### 8. minor: Build the definition ID sets once per control.
+
+Location: `src/analytics/seeds.py:41`
+
+**Build the definition ID sets once per control.**
+
+Line 43 rebuilds each ID set for every submission. A manifest with 10,000 models and one submission per model visits model IDs about 100 million times before any database work. Reuse the sets from the duplicate-ID check for submission membership checks.
+
+Disposition: pending validation/fix.
+
+### 9. minor: Reject NUL in manifest text before the JSONB insert.
+
+Location: `src/analytics/seeds.py:79`
+
+**Reject NUL in manifest text before the JSONB insert.**
+
+An escaped NUL in a nonempty submission key passes request validation. PostgreSQL rejects the decoded character in `jsonb`, and `register` does not handle that database error. Validate manifest strings before insertion and return a client validation error. ([postgresql.org](https://www.postgresql.org/docs/14/datatype-json.html?utm_source=openai))
+
+Disposition: pending validation/fix.
+
+### 10. minor: Confirm the observation committed before testing replay.
+
+Location: `tests/test_demo_service.py:74`
+
+**Confirm the observation committed before testing replay.**
+
+If the first POST fails without storing the observation, the test can still pass: `verify` sees a partial seed, then `seed` creates the missing observation. Assert that the expected row is already present before retrying. The final assertions can then distinguish replay from first-time insertion.
+
+Disposition: pending validation/fix.
+
+### 11. minor: Reject submission keys that cannot be sent as `Idempotency-Key`.
+
+Location: `src/analytics/seeds.py:19`
+
+**Reject submission keys that cannot be sent as `Idempotency-Key`.**
+
+A key containing a line feed passes this field and can be stored in a registration. A compliant HTTP request cannot deliver that exact key as a header value. If a client substitutes another value, `validate_state` rejects the recorded key. Apply the observation API's key rules before registration so clients can correct the manifest without first cleaning it. ([rfc-editor.org](https://www.rfc-editor.org/rfc/rfc9110.html?utm_source=openai))
+
+Disposition: pending validation/fix.
+
