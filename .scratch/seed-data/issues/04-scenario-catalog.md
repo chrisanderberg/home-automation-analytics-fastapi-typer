@@ -99,3 +99,21 @@ cluster. Local development data was untouched. Docker deployment and release
 workflow replacement remain ticket 05; no new Docker deployment validation is
 claimed. No known ticket-04 blocker remains. Next action: parent integrate this
 branch and perform whole-feature independent reviews from `1680980`.
+
+
+### CodeRabbit corrections, 2026-11-26
+
+Implementation and review dispositions: `0409e97eef7810717116fd015f8e10c1674b9995`.
+Findings 3–11 are addressed; acceptance checkboxes remain satisfied. Registration
+now returns the accepted transaction state, validates transportable manifest text,
+and reuses identity sets. Public regressions cover cleanup/replacement, committed
+replay, exact command/link targets and fresh individual output directories.
+See `../reviews/coderabbit.md` for each disposition and red/green evidence.
+
+Actual verification: 191 tests passed on isolated PostgreSQL, including installed
+CLI and Chromium; strict typing passed for 34 files; full diff whitespace check
+passed. Local self-review found no remaining Standards or Spec issues in scope.
+No new CodeRabbit run was performed. Concurrency does not force every schedule;
+Docker and wheel packaging were not rerun. Latest integration at `3ae5fdf` was
+merged and already up to date. Development data was untouched; the temporary
+cluster is stopped. Parent handles findings 1–2 and the final CodeRabbit run.
