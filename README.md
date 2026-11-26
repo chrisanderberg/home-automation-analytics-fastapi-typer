@@ -233,8 +233,8 @@ The generator prints shell-quoted standalone and comparison commands for
 `haa-report`, the actual variant identifiers, and expected report results.
 Run those commands in the same working directory, with the installed commands
 on PATH, or prefix each with `uv run --no-dev`. Repeating generation overwrites
-the same per-control CSV with identical evidence. The current catalog contains
-only overview v1. Listing and generation need no service, database, or network
+the same per-control CSV with identical evidence. The catalog keeps overview first, followed by ties, diagnostics, comparison,
+precision, empty, and cli-only v1. Listing and generation need no service, database, or network
 after installation. Seed and verify use only HTTP; the client does not need service extras.
 
 The overview has three models under the occupied condition. Each observation
@@ -329,3 +329,36 @@ status and lists completed scenarios; earlier successful deletions stay committe
 An already removed scenario returns 404 on a repeated cleanup. After a lost
 response, inspect the registration to determine whether deletion committed.
 `--all` selects the catalog, and stops at the first refusal or absent registration.
+
+
+### Scenario catalog
+
+Each scenario owns separate versioned controls. Use its name with
+`haa-demo generate --scenario NAME --output workflow-output/demo`, or with
+`seed` and `verify` plus an explicit `--url`. `--all` processes scenarios
+in catalog order and reports completed scenarios if loading is interrupted.
+Repeat the same command to resume; stable observation keys prevent double counting.
+
+- `ties` contains two tied groups, three-way ties at each end, all-tied and
+  singleton controls. All use occupied/sample-v1. Generation prints the model
+  associations, competition ranks and midpoint RGB colors.
+- `diagnostics` contains every unrankability reason, simultaneous reasons,
+  0% and 100% one-direction warnings, and absent model-condition combinations.
+- `comparison` excludes a 90% model present only before. Standalone ranks
+  2 and 3 become common-population ranks 1 and 2. Afterward they reverse,
+  with changes of -50 and +25 percentage points. A separate disjoint control
+  has no common rankable combinations.
+- `precision` uses 9007199254740993 ms and long model identifiers. Its two
+  exact scores differ but both display 50.000000%; they must retain ranks 1 and 2.
+- `empty` deliberately registers two variants without observations. Its CSV
+  contains only the header. CSV cannot represent registered definitions; printed
+  offline commands show empty evidence, while browser links select real definitions.
+- `cli-only` contains a Unicode model with all-zero counters. It has all three
+  unrankability reasons. Explicit service selection fails before making a request;
+  catalog-wide service operations report it as offline-only and skip it.
+
+The catalog's report expectations are worked examples. With equal nonzero
+holding durations, counts 1/3 give 75%, 3/1 give 25%, and 1/1 give 50%.
+Zero in one direction gives a boundary score plus a warning. A zero holding
+duration or no transitions prevents ranking. Existing focused regression
+examples remain independent of catalog construction.

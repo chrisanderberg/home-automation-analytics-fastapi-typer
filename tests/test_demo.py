@@ -72,3 +72,62 @@ def test_selection_and_output_errors(tmp_path: Path) -> None:
     assert result.returncode == 1
     assert 'Error:' in result.stderr
     assert target.read_text() == 'keep'
+
+
+def test_catalog_cases(tmp_path: Path) -> None:
+    import shlex
+
+    listed = command('haa-demo', 'list')
+    for name in ('ties', 'diagnostics', 'comparison', 'precision', 'empty', 'cli-only'):
+        assert f'{name} v1' in listed.stdout
+    result = command('haa-demo', 'generate', '--all', '--output', str(tmp_path))
+    assert result.returncode == 0, result.stderr
+    for line in result.stdout.splitlines():
+        if line.startswith('haa-report '):
+            report = command(*shlex.split(line))
+            assert report.returncode == 0, report.stderr
+    snapshots = {path.relative_to(tmp_path): path.read_bytes() for path in tmp_path.rglob('*.csv')}
+    for name in ('overview', 'ties', 'diagnostics', 'comparison', 'precision', 'empty', 'cli-only'):
+        generated = command('haa-demo', 'generate', '--scenario', name, '--output', str(tmp_path))
+        assert generated.returncode == 0, generated.stderr
+    assert snapshots == {path.relative_to(tmp_path): path.read_bytes() for path in tmp_path.rglob('*.csv')}
+    assert 'CLI-only' in listed.stdout
+    rejected = command('haa-demo', 'seed', '--scenario', 'cli-only', '--url', 'http://127.0.0.1:1')
+    assert rejected.returncode != 0
+    assert 'offline-only' in rejected.stderr
+    rejected = command('haa-demo', 'verify', '--scenario', 'cli-only', '--url', 'http://127.0.0.1:1')
+    assert rejected.returncode == 1 and 'offline-only' in rejected.stderr
+
+
+def test_catalog_literal_report_expectations(tmp_path: Path) -> None:
+    result = command('haa-demo', 'generate', '--all', '--output', str(tmp_path))
+    assert result.returncode == 0
+    cases = {
+        'ties-groups': [('a', '1', '75.000000'), ('b', '1', '75.000000'),
+                        ('c', '3', '25.000000'), ('d', '3', '25.000000')],
+        'ties-top': [('a', '1', '75.000000'), ('b', '1', '75.000000'),
+                     ('c', '1', '75.000000'), ('d', '4', '25.000000')],
+        'ties-bottom': [('a', '1', '75.000000'), ('b', '2', '25.000000'),
+                        ('c', '2', '25.000000'), ('d', '2', '25.000000')],
+        'ties-all': [('a', '1', '50.000000'), ('b', '1', '50.000000'), ('c', '1', '50.000000')],
+        'ties-singleton': [('a', '1', '50.000000')],
+    }
+    for control, expected in cases.items():
+        source = tmp_path / 'ties-v1' / f'{control}-v1-control.csv'
+        report = command('haa-report', 'view', str(source), 'sample-v1', '--details')
+        assert report.returncode == 0, report.stderr
+        rows = [[cell.strip() for cell in line.split('│')[1:-1]]
+                for line in report.stdout.splitlines() if line.startswith('│')]
+        for model, rank, score in expected:
+            assert [model, 'occupied', rank, score, '50.000000'] in rows
+    source = tmp_path / 'diagnostics-v1/diagnostics-v1-control.csv'
+    report = command('haa-report', 'view', str(source), 'sample-v1', '--details')
+    for reason in ('zero acceptable holding duration', 'zero unacceptable holding duration',
+                   'no user-initiated transitions', 'only one transition direction observed'):
+        assert reason in report.stdout
+    source = tmp_path / 'precision-v1/precision-v1-control.csv'
+    assert '9007199254740993,9007199254740992,1,1' in source.read_text()
+    source = tmp_path / 'empty-v1/empty-v1-control.csv'
+    assert len(source.read_text().splitlines()) == 1
+    source = tmp_path / 'cli-only-v1/cli-only-v1-control.csv'
+    assert '灯,occupied,sample-v1,0,0,0,0' in source.read_text()

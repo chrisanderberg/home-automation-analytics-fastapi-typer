@@ -128,3 +128,19 @@ def test_clean_selection_errors() -> None:
     result = command('haa-demo', 'clean', '--url', 'http://127.0.0.1:1', '--all')
     assert result.returncode != 0
     assert 'Completed scenarios: none' in result.stderr
+
+
+def test_catalog_cleanup_and_offline_exceptions(live_service: str, tmp_path: Path) -> None:
+    rejected = command('haa-demo', 'clean', '--url', 'http://127.0.0.1:1', '--scenario', 'cli-only')
+    assert rejected.returncode == 1
+    assert 'offline-only' in rejected.stderr
+    assert httpx.post(live_service + '/controls', json={'id': 'unrelated'}).status_code == 201
+    result = command('haa-demo', 'seed', '--url', live_service, '--all', '--output', str(tmp_path))
+    assert result.returncode == 0, result.stderr
+    result = command('haa-demo', 'clean', '--url', live_service, '--all')
+    assert result.returncode == 0, result.stderr
+    assert 'cli-only: offline-only, skipped' in result.stdout
+    for name in ('overview', 'ties', 'diagnostics', 'comparison', 'precision', 'empty'):
+        assert f'{name} v1: cleaned' in result.stdout
+        assert httpx.get(f'{live_service}/seeds/{name}/1').status_code == 404
+    assert [item['id'] for item in httpx.get(live_service + '/controls').json()] == ['unrelated']

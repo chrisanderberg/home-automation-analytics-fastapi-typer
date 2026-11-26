@@ -21,8 +21,8 @@ def main() -> None:
 def list_scenarios() -> None:
     """List available scenarios and their current availability."""
     for scenario in CATALOG:
-        typer.echo(f'{scenario.name} v{scenario.version}: {scenario.description} '
-                   'offline generation and service seed/verify.')
+        typer.echo(f'{scenario.name} v{scenario.version}: {scenario.description} ' +
+                   ('offline generation and service seed/verify.' if scenario.service_supported else 'CLI-only, offline-only.'))
 
 
 def write_evidence(path: Path, control: Control) -> None:
@@ -62,7 +62,8 @@ def generate(
                 variants = [variant.id for variant in control.variants]
                 for variant in variants:
                     typer.echo(shlex.join(['haa-report', 'view', str(path), variant, '--details']))
-                typer.echo(shlex.join(['haa-report', 'compare', str(path), *variants, '--details']))
+                if len(variants) == 2:
+                    typer.echo(shlex.join(['haa-report', 'compare', str(path), *variants, '--details']))
             for expectation in item.expectations:
                 typer.echo(expectation)
     except OSError as error:
@@ -82,6 +83,11 @@ def service_operation(url: str, output: Path, scenario: str | None, all_scenario
     try:
         service = Service(url)
         for item in selected:
+            if not item.service_supported:
+                if not all_scenarios:
+                    raise ServiceError(f'{item.name}: offline-only; use haa-demo generate')
+                typer.echo(f'{item.name}: offline-only, skipped')
+                continue
             typer.echo(f'{item.name} v{item.version}: {"seeding" if seed else "verifying"}')
             run_scenario(service, item, output, seed)
             completed.append(item.name)
@@ -130,6 +136,11 @@ def clean(
     try:
         service = Service(url)
         for item in selected:
+            if not item.service_supported:
+                if not all_scenarios:
+                    raise ServiceError(f'{item.name}: offline-only; use haa-demo generate')
+                typer.echo(f'{item.name}: offline-only, skipped')
+                continue
             service.request(f'/seeds/{item.name}/{item.version}', method='DELETE')
             typer.echo(f'{item.name} v{item.version}: cleaned')
             completed.append(item.name)
