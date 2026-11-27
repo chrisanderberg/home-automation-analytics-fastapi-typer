@@ -57,6 +57,11 @@ Conflicts require investigation; there is no force overwrite or adoption.
 
 ```sh
 uv run haa-demo clean --url http://127.0.0.1:8000 --scenario overview
+```
+
+Or, to clean the whole loaded catalog:
+
+```sh
 uv run haa-demo clean --url http://127.0.0.1:8000 --all
 ```
 

@@ -259,7 +259,7 @@ Then explicitly select the target and scenario:
 
 ```sh
 haa-demo seed --url http://localhost:8000 --scenario overview --output workflow-output/demo
-haa-demo verify --url http://localhost:8000 --all --output workflow-output/demo
+haa-demo verify --url http://localhost:8000 --scenario overview --output workflow-output/demo
 ```
 
 Both commands require `--url` and exactly one of `--scenario NAME` or `--all`.

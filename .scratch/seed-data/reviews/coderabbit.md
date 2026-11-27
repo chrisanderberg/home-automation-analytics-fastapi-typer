@@ -36,7 +36,7 @@ Location: `docs/operations.md:60`
 
 If the reader runs both commands, Line 59 removes `overview`. This command then stops at the missing `overview` registration and leaves the other scenarios loaded. The README documents this stop behavior. Separate the commands with an explicit “or” instruction.
 
-Disposition: pending validation/fix.
+Disposition: Verified and fixed. Selected cleanup and whole-catalog cleanup are now explicit alternatives.
 
 ### 2. minor: Verify the scenario that the preceding command seeds.
 
@@ -46,7 +46,7 @@ Location: `README.md:262`
 
 On a clean service, Line 261 loads only `overview`. This command then verifies the whole catalog and fails on the first unloaded scenario. Use `--scenario overview` here, or change the seed command to `--all`.
 
-Disposition: pending validation/fix.
+Disposition: Verified and fixed. The verification command selects the same overview scenario as the preceding seed command.
 
 ### 3. minor: Bound the registration race barrier.
 
