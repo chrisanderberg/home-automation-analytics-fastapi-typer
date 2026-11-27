@@ -178,3 +178,38 @@ and a Pydantic field-alias warning during concurrent app setup. No test failures
 `git diff --check` passed; latest `seed-data-integration` merge reported already
 up to date. The cluster was stopped after verification. Code and dispositions
 are committed together as `Fix seed registration response race and validate manifests`.
+
+
+## Completed follow-up review and fixes, 2026-11-26
+
+The parent integrated `0409e97` and `0b7573f`, then fixed documentation findings
+1–2 in `bd9e039750afa85a43b9c615516fb4932666fd77`. All original 11 findings
+are addressed. Using the same command above, CodeRabbit completed a fresh review
+of baseline `1680980e8f5864699e8b479717323ffdfe85ccd8` through that full head.
+The CLI exited 0 with `review_completed` and two minor findings:
+
+- `tests/test_demo_service.py`: graceful server shutdown could time out without
+  reaping the process. Verified and fixed by killing and waiting before
+  re-raising `TimeoutExpired`.
+- `src/analytics/seeds.py`: a registration removed between INSERT and SELECT
+  shared the changed-manifest conflict message. Verified and fixed by returning
+  a separate 409 instructing the caller to retry the same manifest. An existing
+  mismatched manifest retains the original content-conflict response.
+
+Validation after these two corrections: 20 seed/service tests passed against a
+new disposable PostgreSQL cluster, including public concurrency, restart,
+installed commands and catalog browser tests. Strict `uv run mypy src tests`
+passed all 34 files. The first test attempt had 19 setup errors because the
+cluster could not create its default Unix socket; configuring a socket directory
+inside the disposable cluster resolved setup. No application assertion failed.
+The earlier integrated implementation passed the 191-test full suite. The two
+final corrections received source inspection and targeted tests, but no further
+CodeRabbit pass. Tests do not force the missing-registration interleaving or
+server shutdown timeout. No remaining actionable finding is known.
+
+The independent Standards and Spec reports above apply to their stated earlier
+head. They are not new independent reviews of these fixes. Docker packaging and
+the running development service were not rebuilt after the CodeRabbit fixes.
+The disposable test database was stopped. Existing acceptance checkboxes remain
+satisfied; current deployed code is older than the branch. Next action: rebuild
+the development service from this branch before exercising the fixes there.

@@ -103,7 +103,9 @@ def seed_router(url: str) -> APIRouter:
                 if inserted is None:
                     row = connection.execute('SELECT manifest FROM seeds WHERE scenario = %s AND version = %s FOR UPDATE',
                                              (manifest.scenario, manifest.version)).fetchone()
-                    if row is None or row[0] != payload:
+                    if row is None:
+                        raise HTTPException(409, 'Registration was removed concurrently; retry the same manifest')
+                    if row[0] != payload:
                         raise HTTPException(409, 'Scenario manifest conflict; changed content requires new versioned identities')
                 else:
                     for control in sorted(manifest.controls, key=lambda item: item.definition.id):

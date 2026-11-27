@@ -105,3 +105,21 @@ Six clean merged implementer worktrees were removed after ancestry checks. The
 private sudo-password file was deleted. The seeded development app remains
 running for acceptance. Next action: inspect the overview report at /reports
 with control overview-v1-control and variant before-v1, or its comparison.
+
+
+### 2026-11-26 requested CodeRabbit review follow-up
+
+Real CodeRabbit reviewed the full feature from `1680980`, first through
+`37fd767` with 11 findings, then through `bd9e039` with two minor findings.
+All 13 findings have dispositions and fixes recorded in
+[the review log](../reviews/coderabbit.md). Implementation commits `0409e97`
+and `bd9e039` cover the original findings; the final follow-up commit includes
+the two minor corrections and this handoff. The integrated implementation passed
+191 tests; after the final corrections, 20 targeted seed/service tests and
+strict typing passed. Full committed diff checks passed. Separate earlier
+Standards and Spec reviews each had zero outstanding findings.
+
+The last two fixes have not received another CodeRabbit pass. No Docker rebuild
+or development-data operation was performed during this follow-up. The running
+service remains at its previously validated deployment. Next action: rebuild
+that service from the corrected branch; no reset is needed.

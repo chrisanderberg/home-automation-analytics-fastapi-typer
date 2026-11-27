@@ -225,7 +225,12 @@ def test_restart_without_local_receipts(database_url: str, tmp_path: Path) -> No
                 yield url
             finally:
                 server.terminate()
-                server.wait(timeout=10)
+                try:
+                    server.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    server.kill()
+                    server.wait()
+                    raise
 
     with process() as url:
         assert httpx.get(url + '/controls').json() == []  # Startup is passive.
