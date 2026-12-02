@@ -1,5 +1,10 @@
 from analytics.definitions import DEFINITION_TABLES
 
+from typing import Any
+
+import hashlib
+import json
+
 import psycopg
 from fastapi import HTTPException
 from psycopg import sql
@@ -38,11 +43,37 @@ def update_metadata(url: str, control: str, kind: str, identifier: str,
         return dict(row)
 
 
-def delete_definition(url: str, control: str, kind: str, identifier: str) -> None:
+def deletion_state(connection: psycopg.Connection[Any], control: str, kind: str, identifier: str) -> dict[str, Any]:
+    where = 'id = %s' if kind == 'controls' else 'control_id = %s AND id = %s'
+    args: Any = (identifier,) if kind == 'controls' else (control, identifier)
+    row = connection.execute(sql.SQL('SELECT * FROM {} WHERE ' + where).format(sql.Identifier(kind)), args).fetchone()
+    if row is None:
+        raise HTTPException(404, 'Unknown definition')
+    children = {}
+    state = [row]
+    if kind == 'controls':
+        for child in ('models', 'conditions', 'variants'):
+            rows = connection.execute(sql.SQL('SELECT * FROM {} WHERE control_id = %s ORDER BY id').format(sql.Identifier(child)), (control,)).fetchall()
+            children[child] = len(rows)
+            state.append(rows)
+    where = 'control_id = %s'
+    args = [control]
+    if kind != 'controls':
+        where += ' AND ' + {'models': 'model', 'conditions': 'condition', 'variants': 'variant'}[kind] + ' = %s'
+        args.append(identifier)
+    if connection.execute('SELECT 1 FROM evidence WHERE ' + where + ' LIMIT 1', args).fetchone():
+        raise HTTPException(409, 'Definition has recorded evidence. Request a fresh preview after resolving evidence.')
+    return {'kind': kind, 'identifier': identifier, 'children': children,
+            'token': hashlib.sha256(json.dumps(state, default=str).encode()).hexdigest()}
+
+
+def delete_definition(url: str, control: str, kind: str, identifier: str,
+                      confirmation: dict[str, Any] | None = None, preview: bool = False) -> dict[str, Any]:
     if kind not in DEFINITION_TABLES:
         raise HTTPException(404, 'Unknown collection')
     try:
         with psycopg.connect(url) as connection:
+            connection.execute("SELECT pg_advisory_xact_lock(741903)")
             # Submission inserts acquire a key-share lock on this parent through
             # their FK. Lock it first so ingestion and deletion use the same order.
             if connection.execute('SELECT id FROM controls WHERE id = %s FOR UPDATE', (control,)).fetchone() is None:
@@ -57,6 +88,18 @@ def delete_definition(url: str, control: str, kind: str, identifier: str) -> Non
                                 if item['definition']['id'] == control)
                 if kind == 'controls' or any(item['id'] == identifier for item in intended[kind]):
                     raise HTTPException(409, 'Seed-owned definition; use verified scenario cleanup')
+            state = deletion_state(connection, control, kind, identifier)
+            if preview:
+                return state
+            if confirmation is not None and confirmation != state:
+                raise HTTPException(409, 'Definition changed. Request a fresh deletion preview.')
+            if kind == 'controls':
+                for child in ('models', 'conditions', 'variants'):
+                    connection.execute(sql.SQL(
+                        'INSERT INTO identifier_reservations SELECT %s, control_id, id FROM {} WHERE control_id = %s ON CONFLICT DO NOTHING'
+                    ).format(sql.Identifier(child)), (child, control))
+            connection.execute('INSERT INTO identifier_reservations VALUES (%s, %s, %s)',
+                               (kind, '' if kind == 'controls' else control, identifier))
             if kind == 'controls':
                 for child in ('models', 'conditions', 'variants'):
                     connection.execute(sql.SQL('DELETE FROM {} WHERE control_id = %s').format(sql.Identifier(child)), (control,))
@@ -69,3 +112,5 @@ def delete_definition(url: str, control: str, kind: str, identifier: str) -> Non
                     raise HTTPException(404, 'Unknown definition')
     except psycopg.errors.ForeignKeyViolation as error:
         raise HTTPException(409, 'Definition has recorded evidence') from error
+
+    return state

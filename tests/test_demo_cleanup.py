@@ -33,10 +33,6 @@ def test_installed_clean_and_reseed(live_service: str, tmp_path: Path) -> None:
 def test_clean_refuses_changes_and_unowned_controls(live_service: str, tmp_path: Path) -> None:
     args = ('--url', live_service, '--scenario', 'overview')
     base = live_service + '/controls/overview-v1-control'
-    assert httpx.post(live_service + '/controls', json={'id': 'overview-v1-control'}).status_code == 201
-    assert command('haa-demo', 'clean', *args).returncode != 0
-    assert httpx.get(base).status_code == 200
-    assert httpx.delete(base).status_code == 204
     assert command('haa-demo', 'seed', *args, '--output', str(tmp_path)).returncode == 0
     evidence = httpx.get(base + '/data.csv').text
     assert httpx.patch(base + '/models/alpha', json={'description': 'outside edit'}).status_code == 200

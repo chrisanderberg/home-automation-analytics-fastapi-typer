@@ -11,12 +11,12 @@
 {% else %}<p>No controls yet.</p><p>Create a control to begin defining your analytics.</p>{% endif %}
 {% if error %}<p role="alert">{{ error }}</p>{% endif %}
 </section>
-{% if selected %}<section><h2>{{ selected.id }}</h2><dl><dt>Identifier</dt><dd id="selected-id">{{ selected.id }}</dd><dt>Name</dt><dd>{{ selected.name or 'Not set' }}</dd><dt>Description</dt><dd>{{ selected.description or 'Not set' }}</dd></dl><button id="copy-identifier" type="button">Copy identifier</button><p id="copy-status" role="status"></p></section>{% endif %}
+{% if selected %}<section><h2>{{ selected.id }}</h2><dl><dt>Identifier</dt><dd id="selected-id">{{ selected.id }}</dd><dt>Name</dt><dd>{{ selected.name or 'Not set' }}</dd><dt>Description</dt><dd>{{ selected.description or 'Not set' }}</dd></dl><button id="copy-identifier" type="button">Copy identifier</button><button type="button" data-delete="/controls/{{ selected.id | urlencode }}">Delete control</button><p id="copy-status" role="status"></p></section>{% endif %}
 {% for collection in collections %}
 <section id="{{ collection.kind }}"><h2>{{ 'Evaluation variants' if collection.kind == 'variants' else collection.kind | capitalize }}</h2>
 {% for item in collection['items'] %}
 <article><dl><dt>Identifier</dt><dd>{{ item.id }}</dd><dt>Name</dt><dd>{{ item.name or 'Not set' }}</dd><dt>Description</dt><dd>{{ item.description or 'Not set' }}</dd></dl>
-<button type="button" data-copy="{{ item.id }}">Copy identifier</button><p role="status"></p></article>
+<button type="button" data-copy="{{ item.id }}">Copy identifier</button><p role="status"></p><button type="button" data-delete="/controls/{{ selected.id | urlencode }}/{{ collection.kind }}/{{ item.id | urlencode }}">Delete {{ collection.label }}</button></article>
 {% else %}<p>No {{ collection.kind }} yet.</p>{% endfor %}
 <form data-endpoint="/controls/{{ selected.id | urlencode }}/{{ collection.kind }}">
 <h3>Create {{ collection.label }}</h3>
@@ -34,7 +34,39 @@
 <label for="description">Description</label><textarea id="description" name="description"></textarea>
 <button>Create control</button><p id="create-error" role="alert"></p>
 </form></section>
+<dialog id="delete-dialog" aria-label="Delete definition"><h2>Delete definition</h2><p id="delete-details"></p><p>Stop or update external submissions. Deletion does not stop external automation. Deleted identifiers remain permanently reserved.</p><p id="delete-error" role="alert"></p><button id="delete-confirm">Confirm deletion</button><button id="delete-cancel">Cancel</button></dialog>
 <script>
+const dialog = document.querySelector('#delete-dialog');
+const deletionError = document.querySelector('#delete-error');
+const confirmButton = document.querySelector('#delete-confirm');
+let endpoint, preview;
+document.querySelector('#delete-cancel').onclick = () => dialog.close();
+document.querySelectorAll('[data-delete]').forEach(button => button.onclick = async () => {
+    endpoint = button.dataset.delete;
+    preview = null;
+    deletionError.textContent = '';
+    document.querySelector('#delete-details').textContent = '';
+    confirmButton.disabled = true;
+    dialog.showModal();
+    try {
+        const response = await fetch(endpoint + '/deletion-preview', {method:'POST'});
+        const data = await response.json();
+        if (!response.ok) { deletionError.textContent = data.detail; return; }
+        preview = data;
+        document.querySelector('#delete-details').textContent = data.kind + ': ' + data.identifier + '. ' + Object.entries(data.children).map(([kind,count]) => kind + ': ' + count).join(', ');
+        confirmButton.disabled = false;
+    } catch { deletionError.textContent = 'Could not reach service. Request a fresh deletion preview.'; }
+});
+confirmButton.onclick = async () => {
+    confirmButton.disabled = true;
+    try {
+        const response = await fetch(endpoint + '/deletion-confirm', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(preview)});
+        if (!response.ok) { deletionError.textContent = (await response.json()).detail; return; }
+        if (preview.kind === 'controls') location.assign('/configuration');
+        else location.reload();
+    } catch { deletionError.textContent = 'Check definitions and request a fresh deletion preview.'; }
+};
+
 document.querySelector('#copy-identifier')?.addEventListener('click', async () => {
     const status = document.querySelector('#copy-status');
     try {
@@ -61,7 +93,7 @@ document.querySelectorAll('form[data-endpoint]').forEach(form => form.addEventLi
         });
         if (!response.ok) {
             error.textContent = response.status === 409
-                ? 'Identifier already exists. Choose a different identifier.'
+                ? ((await response.json()).detail.includes('reserved') ? 'Identifier is permanently reserved. Choose a different identifier.' : 'Identifier already exists. Choose a different identifier.')
                 : response.status === 422
                 ? 'Invalid identifier. Use the format described above.'
                 : response.status === 404 ? 'Control no longer exists. Select a listed control.' : 'Could not create definition. Try again.';

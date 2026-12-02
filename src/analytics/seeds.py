@@ -96,6 +96,10 @@ def seed_router(url: str) -> APIRouter:
         fingerprint = manifest_fingerprint(payload)
         try:
             with psycopg.connect(url) as connection:
+                connection.execute('SELECT pg_advisory_xact_lock(741903)')
+                for control in manifest.controls:
+                    if connection.execute("SELECT 1 FROM identifier_reservations WHERE kind = 'controls' AND scope = '' AND identifier = %s", (control.definition.id,)).fetchone():
+                        raise HTTPException(409, 'Identifier is permanently reserved. Choose a new identifier.')
                 inserted = connection.execute(
                     'INSERT INTO seeds (scenario, version, fingerprint, manifest) VALUES (%s, %s, %s, %s) '
                     'ON CONFLICT DO NOTHING RETURNING scenario',

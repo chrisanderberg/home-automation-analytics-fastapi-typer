@@ -74,7 +74,7 @@ def test_delete_unused_definitions(database_url: str) -> None:
         assert client.get('/controls/room').status_code == 404
         assert client.delete('/controls/room').status_code == 404
         assert client.get('/controls').json() == []
-        configure(client)  # No child rows survive deletion of the unused parent.
+        assert client.post('/controls', json={'id': 'room'}).status_code == 409
 
 
 def test_protected_deletion_preserves_evidence_and_definitions(database_url: str) -> None:
@@ -93,10 +93,12 @@ def test_protected_deletion_preserves_evidence_and_definitions(database_url: str
         assert client.get('/controls/room/data.csv').text == before
 
 
+@pytest.mark.parametrize('confirmed', [False, True])
 @pytest.mark.parametrize('path', PATHS)
-def test_submission_racing_deletion_preserves_accepted_evidence(database_url: str, path: str) -> None:
+def test_submission_racing_deletion_preserves_accepted_evidence(database_url: str, path: str, confirmed: bool) -> None:
     with TestClient(create_app(database_url)) as client:
         configure(client)
+        preview = client.post(path + "/deletion-preview").json()
         barrier = Barrier(2)
 
         def submit() -> int:
@@ -105,7 +107,7 @@ def test_submission_racing_deletion_preserves_accepted_evidence(database_url: st
 
         def delete() -> int:
             barrier.wait(timeout=10)
-            return int(client.delete(path).status_code)
+            return int((client.post(path + "/deletion-confirm", json=preview) if confirmed else client.delete(path)).status_code)
 
         with ThreadPoolExecutor(max_workers=2) as pool:
             submission = pool.submit(submit)

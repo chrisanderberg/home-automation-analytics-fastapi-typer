@@ -15,12 +15,14 @@ def test_registration_creates_controls_atomically(database_url: str) -> None:
         assert client.get('/controls/first').status_code == 404
         assert client.get('/seeds/example/1').status_code == 404
         assert client.delete('/controls/second').status_code == 204
+        assert client.post('/seeds', json=manifest).status_code == 409
+        manifest['controls'][1]['definition']['id'] = 'fresh'
         result = client.post('/seeds', json=manifest)
         assert result.status_code == 200, result.text
         assert result.json()['complete'] is True
         assert len(result.json()['fingerprint']) == 64
         assert client.get('/controls/first').status_code == 200
-        assert client.get('/controls/second').status_code == 200
+        assert client.get('/controls/fresh').status_code == 200
         assert client.post('/seeds', json=manifest).json() == result.json()
     with TestClient(create_app(database_url)) as client:
         assert client.get('/seeds/example/1').json() == result.json()

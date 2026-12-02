@@ -126,3 +126,59 @@ def test_child_validation_and_missing_control(live_service: str) -> None:
         expect(page.get_by_text('Unknown control. Select a listed control.')).to_be_visible()
         expect(page.locator('#models')).to_have_count(0)
         browser.close()
+
+
+def test_delete_confirmation_and_stale_preview(live_service: str) -> None:
+    with httpx.Client(base_url=live_service) as client:
+        client.post('/controls', json={'id': 'unused'})
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            page = browser.new_page()
+            page.goto(live_service + '/configuration?control=unused')
+            page.get_by_role('button', name='Delete control', exact=True).click()
+            dialog = page.get_by_role('dialog')
+            expect(dialog).to_contain_text('unused')
+            expect(dialog).to_contain_text('models: 0')
+            expect(dialog).to_contain_text('external submissions')
+            dialog.get_by_role('button', name='Cancel').click()
+            assert client.get('/controls/unused').status_code == 200
+            page.get_by_role('button', name='Delete control', exact=True).click()
+            client.post('/controls/unused/models', json={'id': 'new'})
+            dialog.get_by_role('button', name='Confirm deletion').click()
+            expect(dialog).to_contain_text('fresh deletion preview')
+            assert client.get('/controls/unused/models/new').status_code == 200
+            dialog.get_by_role('button', name='Cancel').click()
+            page.get_by_role('button', name='Delete control', exact=True).click()
+            expect(dialog).to_contain_text('models: 1')
+            dialog.get_by_role('button', name='Confirm deletion').click()
+            expect(page).to_have_url(live_service + '/configuration')
+            page.locator('#identifier').fill('unused')
+            page.get_by_role('button', name='Create control', exact=True).click()
+            expect(page.locator('#create-error')).to_contain_text('reserved')
+            browser.close()
+
+
+def test_delete_children_and_protected_control(live_service: str) -> None:
+    with httpx.Client(base_url=live_service) as client:
+        client.post('/controls', json={'id': 'room'})
+        for kind in ('models', 'conditions', 'variants'):
+            client.post('/controls/room/' + kind, json={'id': 'spare'})
+        manifest = {'scenario': 'example', 'version': 1, 'controls': [{
+            'definition': {'id': 'seeded'}, 'models': [], 'conditions': [], 'variants': [], 'submissions': []}]}
+        client.post('/seeds', json=manifest)
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            page = browser.new_page()
+            page.goto(live_service + '/configuration?control=room')
+            for kind, label in [('models', 'model'), ('conditions', 'condition'), ('variants', 'evaluation variant')]:
+                page.get_by_role('button', name='Delete ' + label, exact=True).click()
+                dialog = page.get_by_role('dialog')
+                expect(dialog).to_contain_text('spare')
+                dialog.get_by_role('button', name='Confirm deletion').click()
+                expect(page.locator('#' + kind).get_by_text('No ' + kind + ' yet.')).to_be_visible()
+                assert client.get('/controls/room/' + kind + '/spare').status_code == 404
+            page.goto(live_service + '/configuration?control=seeded')
+            page.get_by_role('button', name='Delete control', exact=True).click()
+            expect(page.get_by_role('dialog')).to_contain_text('verified scenario cleanup')
+            expect(page.get_by_role('button', name='Confirm deletion')).to_be_disabled()
+            browser.close()

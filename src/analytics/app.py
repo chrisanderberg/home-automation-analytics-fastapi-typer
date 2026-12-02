@@ -1,5 +1,5 @@
 import os
-from typing import Annotated
+from typing import Annotated, Any
 from analytics.evidence import Observation, export, record
 from analytics.maintenance import MetadataUpdate, delete_definition, update_metadata
 
@@ -20,6 +20,11 @@ def create_app(database_url: str | None = None) -> FastAPI:
         if table not in DEFINITION_TABLES or (control is not None and table == 'controls'):
             raise HTTPException(404, 'Unknown collection')
         with psycopg.connect(url, row_factory=dict_row) as connection:
+            if new is not None:
+                connection.execute('SELECT pg_advisory_xact_lock(741903)')
+                if connection.execute('SELECT 1 FROM identifier_reservations WHERE kind = %s AND scope = %s AND identifier = %s',
+                                      (table, control or '', new.id)).fetchone():
+                    raise HTTPException(409, 'Identifier is permanently reserved. Choose a new identifier.')
             if control is not None:
                 if connection.execute('SELECT id FROM controls WHERE id = %s', (control,)).fetchone() is None:
                     raise HTTPException(404, 'Unknown control')
@@ -86,6 +91,15 @@ def create_app(database_url: str | None = None) -> FastAPI:
         delete_definition(url, control, 'controls', control)
         return Response(status_code=204)
 
+    @app.post('/controls/{control}/deletion-preview')
+    def preview_control(control: str) -> dict[str, Any]:
+        return delete_definition(url, control, 'controls', control, preview=True)
+
+    @app.post('/controls/{control}/deletion-confirm', status_code=204)
+    def confirm_control(control: str, confirmation: dict[str, Any]) -> Response:
+        delete_definition(url, control, 'controls', control, confirmation=confirmation)
+        return Response(status_code=204)
+
     def register_children(collection: str, singular: str) -> None:
         router = APIRouter(prefix='/controls/{control}/' + collection, tags=[collection])
 
@@ -108,6 +122,15 @@ def create_app(database_url: str | None = None) -> FastAPI:
         @router.delete('/{identifier}', status_code=204, operation_id=f'delete_{singular}', summary=f'Delete {singular}')
         def delete_child(control: str, identifier: str) -> Response:
             delete_definition(url, control, collection, identifier)
+            return Response(status_code=204)
+
+        @router.post('/{identifier}/deletion-preview')
+        def preview_child(control: str, identifier: str) -> dict[str, Any]:
+            return delete_definition(url, control, collection, identifier, preview=True)
+
+        @router.post('/{identifier}/deletion-confirm', status_code=204)
+        def confirm_child(control: str, identifier: str, confirmation: dict[str, Any]) -> Response:
+            delete_definition(url, control, collection, identifier, confirmation=confirmation)
             return Response(status_code=204)
 
         app.include_router(router)
