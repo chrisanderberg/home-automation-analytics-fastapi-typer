@@ -115,6 +115,8 @@ def create_app(database_url: str | None = None) -> FastAPI:
     register_children('models', 'model')
     register_children('conditions', 'condition')
     register_children('variants', 'variant')
+    from analytics.web_configuration import configuration_router
+    app.include_router(configuration_router(list_controls))
     from analytics.web_reporting import report_router
     app.include_router(report_router(url))
     from analytics.seeds import seed_router

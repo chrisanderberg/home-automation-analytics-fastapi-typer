@@ -5,6 +5,7 @@
 .comparison-details .scroll{margin-bottom:1rem}.comparison-details,.single-details{margin-top:2rem}.comparison-details summary,.single-details summary{font-weight:700;cursor:pointer;margin-bottom:.5rem}.single-details tbody th{position:static}
 </style></head><body><main>
 <h1>Model performance report</h1>
+<a href="/configuration?control={{ control | urlencode }}">Configuration</a>
 <form action="/reports" method="get"><label for="control">Control</label><select id="control" name="control"><option value="">Select a control</option>{% for id in controls %}<option value="{{ id }}" {% if id == control %}selected{% endif %}>{{ id }}</option>{% endfor %}</select><button>Select control</button></form>
 {% if control and not error %}<nav><a href="/reports?control={{ control | urlencode }}">One variant</a> | <a href="/reports?control={{ control | urlencode }}&mode=compare">Compare variants</a></nav>{% endif %}
 {% if mode == 'compare' %}{% include 'comparison.html' %}{% else %}

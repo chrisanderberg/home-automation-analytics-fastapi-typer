@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Configuration</title>
+<style>
+*{box-sizing:border-box}body{background:#f5f7fa;color:#162438;font:1rem/1.5 system-ui,sans-serif;margin:0}main{max-width:65rem;margin:auto;padding:1.5rem}label{display:block;margin-top:1rem}input,textarea,button{font:inherit;padding:.5rem;max-width:100%}input,textarea{display:block;width:30rem}button{margin-top:1rem;cursor:pointer}a{color:#193d67}section{margin-top:2rem}dd,li,h2{overflow-wrap:anywhere}dd{white-space:pre-wrap}:focus-visible{outline:3px solid #296dbf;outline-offset:3px}
+</style></head><body><main>
+<h1>Configuration</h1>
+<a href="/reports{% if selected %}?control={{ selected.id | urlencode }}{% endif %}">Reports</a>
+<p>Register analytics definitions here. This does not install or run automation. Your external control system owns automation behavior and measurement.</p>
+<section><h2>Controls</h2>
+{% if controls %}<ul>{% for item in controls %}<li><a href="/configuration?control={{ item.id | urlencode }}">{{ item.id }}</a>{% if item.name %} · {{ item.name }}{% endif %}</li>{% endfor %}</ul>
+{% else %}<p>No controls yet.</p><p>Create a control to begin defining your analytics.</p>{% endif %}
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+</section>
+{% if selected %}<section><h2>{{ selected.id }}</h2><dl><dt>Identifier</dt><dd id="selected-id">{{ selected.id }}</dd><dt>Name</dt><dd>{{ selected.name or 'Not set' }}</dd><dt>Description</dt><dd>{{ selected.description or 'Not set' }}</dd></dl><button id="copy-identifier" type="button">Copy identifier</button><p id="copy-status" role="status"></p></section>{% endif %}
+<section><h2>Create control</h2>
+<form id="create-control">
+<label for="identifier">Identifier</label><input id="identifier" name="id" required pattern="[A-Za-z0-9][A-Za-z0-9_\-]*" aria-describedby="identifier-help">
+<p id="identifier-help">Start with a letter or number. Use only letters, numbers, underscores and hyphens. Choose an identifier not already in use.</p>
+<label for="name">Name</label><input id="name" name="name">
+<label for="description">Description</label><textarea id="description" name="description"></textarea>
+<button>Create control</button><p id="create-error" role="alert"></p>
+</form></section>
+<script>
+document.querySelector('#copy-identifier')?.addEventListener('click', async () => {
+    const status = document.querySelector('#copy-status');
+    try {
+        await navigator.clipboard.writeText(document.querySelector('#selected-id').textContent);
+        status.textContent = 'Identifier copied.';
+    } catch {
+        status.textContent = 'Clipboard unavailable. Select and copy the identifier shown above.';
+    }
+});
+
+document.querySelector('#create-control').addEventListener('submit', async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector('button');
+    const error = document.querySelector('#create-error');
+    button.disabled = true;
+    error.textContent = '';
+    try {
+        const data = Object.fromEntries(new FormData(form));
+        data.name = data.name || null;
+        data.description = data.description || null;
+        const response = await fetch('/controls', {
+            method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)
+        });
+        if (!response.ok) {
+            error.textContent = response.status === 409
+                ? 'Identifier already exists. Choose a different identifier.'
+                : response.status === 422
+                ? 'Invalid identifier. Use the format described above.'
+                : 'Could not create control. Try again.';
+            return;
+        }
+        const created = await response.json();
+        location.assign('/configuration?control=' + encodeURIComponent(created.id));
+    } catch {
+        error.textContent = 'Could not reach the service. Check the control list before retrying.';
+    } finally {
+        button.disabled = false;
+    }
+});
+</script></main></body></html>
