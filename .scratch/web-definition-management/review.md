@@ -1,0 +1,32 @@
+# Integration review
+
+## Scope
+
+Baseline: 1155218354110a1fd3fc698f7512a8d719f10f3b.
+Reviewed implementation head: 0548db5e391926eed13a8a2a96865bea8a146680.
+Command: `git diff 1155218...0548db5`.
+Scope includes the parent specification and all five tickets.
+
+## Standards
+
+No documented-standard violations. One low-severity judgement-call finding: preview and deletion independently constructed evidence and retry predicates, risking future drift. Addressed by sharing the predicate builder; both paths now use the same scope construction.
+
+## Spec
+
+Zero findings. The local reviewer found no missing requirements, incorrect behavior, or scope creep.
+
+## Verification
+
+The implementation head passed the full suite of 220 tests and mypy. After the review fix, 28 deletion and maintenance tests passed, mypy passed for the changed module, and diff whitespace checks passed. Tests exercise public HTTP with real PostgreSQL and browser workflows.
+
+Coverage limits: Chromium only; application-instance rather than PostgreSQL-process restart; clipboard denial fallback not automated; no injected database failure after mutation.
+
+## CodeRabbit
+
+Requested separately after implementation. CLI help was checked. Both `coderabbit auth status` and `coderabbit auth status --agent` failed with `credentials_unavailable`: saved sign-in is inaccessible in this environment. An agent OAuth login was started and is waiting for browser authentication. No CodeRabbit review has completed yet.
+
+Planned review: committed implementation changes since baseline 1155218, with repository review criteria, glossary, relevant ADRs, parent specification, and all five tickets supplied as instructions.
+
+## Comments
+
+- 2026-12-02: Both local review axes completed. Standards: one low finding addressed, zero hard violations. Spec: zero findings. CodeRabbit remains pending authentication.

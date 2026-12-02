@@ -43,6 +43,17 @@ def update_metadata(url: str, control: str, kind: str, identifier: str,
         return dict(row)
 
 
+def deletion_predicates(control: str, kind: str, identifier: str) -> tuple[str, str, list[str]]:
+    evidence_where = retry_where = 'control_id = %s'
+    args = [control]
+    if kind != 'controls':
+        field = {'models': 'model', 'conditions': 'condition', 'variants': 'variant'}[kind]
+        evidence_where += ' AND ' + field + ' = %s'
+        retry_where += " AND payload->>'" + field + "' = %s"
+        args.append(identifier)
+    return evidence_where, retry_where, args
+
+
 def deletion_state(connection: psycopg.Connection[Any], control: str, kind: str, identifier: str) -> dict[str, Any]:
     where = 'id = %s' if kind == 'controls' else 'control_id = %s AND id = %s'
     args: Any = (identifier,) if kind == 'controls' else (control, identifier)
@@ -56,16 +67,9 @@ def deletion_state(connection: psycopg.Connection[Any], control: str, kind: str,
             rows = connection.execute(sql.SQL('SELECT * FROM {} WHERE control_id = %s ORDER BY id').format(sql.Identifier(child)), (control,)).fetchall()
             children[child] = len(rows)
             state.append(rows)
-    where = 'control_id = %s'
-    args = [control]
-    if kind != 'controls':
-        where += ' AND ' + {'models': 'model', 'conditions': 'condition', 'variants': 'variant'}[kind] + ' = %s'
-        args.append(identifier)
+    where, retry_where, args = deletion_predicates(control, kind, identifier)
     evidence = connection.execute('SELECT * FROM evidence WHERE ' + where + ' ORDER BY model, condition, variant', args).fetchall()
     state.append(evidence)
-    retry_where = 'control_id = %s'
-    if kind != 'controls':
-        retry_where += " AND payload->>'" + {'models': 'model', 'conditions': 'condition', 'variants': 'variant'}[kind] + "' = %s"
     state.append(connection.execute('SELECT * FROM submissions WHERE ' + retry_where + ' ORDER BY key', args).fetchall())
     return {'kind': kind, 'identifier': identifier, 'children': children, 'evidence_records': len(evidence),
             'token': hashlib.sha256(json.dumps(state, default=str).encode()).hexdigest()}
@@ -100,14 +104,7 @@ def delete_definition(url: str, control: str, kind: str, identifier: str,
             if confirmation is None and state['evidence_records']:
                 raise HTTPException(409, 'Definition has recorded evidence')
             if confirmation is not None:
-                where = 'control_id = %s'
-                args = [control]
-                retry_where = where
-                if kind != 'controls':
-                    field = {'models': 'model', 'conditions': 'condition', 'variants': 'variant'}[kind]
-                    where += ' AND ' + field + ' = %s'
-                    retry_where += " AND payload->>'" + field + "' = %s"
-                    args.append(identifier)
+                where, retry_where, args = deletion_predicates(control, kind, identifier)
                 connection.execute('DELETE FROM submissions WHERE ' + retry_where, args)
                 connection.execute('DELETE FROM evidence WHERE ' + where, args)
             if kind == 'controls':
