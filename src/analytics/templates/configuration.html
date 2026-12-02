@@ -12,8 +12,22 @@
 {% if error %}<p role="alert">{{ error }}</p>{% endif %}
 </section>
 {% if selected %}<section><h2>{{ selected.id }}</h2><dl><dt>Identifier</dt><dd id="selected-id">{{ selected.id }}</dd><dt>Name</dt><dd>{{ selected.name or 'Not set' }}</dd><dt>Description</dt><dd>{{ selected.description or 'Not set' }}</dd></dl><button id="copy-identifier" type="button">Copy identifier</button><p id="copy-status" role="status"></p></section>{% endif %}
+{% for collection in collections %}
+<section id="{{ collection.kind }}"><h2>{{ 'Evaluation variants' if collection.kind == 'variants' else collection.kind | capitalize }}</h2>
+{% for item in collection['items'] %}
+<article><dl><dt>Identifier</dt><dd>{{ item.id }}</dd><dt>Name</dt><dd>{{ item.name or 'Not set' }}</dd><dt>Description</dt><dd>{{ item.description or 'Not set' }}</dd></dl>
+<button type="button" data-copy="{{ item.id }}">Copy identifier</button><p role="status"></p></article>
+{% else %}<p>No {{ collection.kind }} yet.</p>{% endfor %}
+<form data-endpoint="/controls/{{ selected.id | urlencode }}/{{ collection.kind }}">
+<h3>Create {{ collection.label }}</h3>
+<label for="{{ collection.kind }}-id">Identifier</label><input id="{{ collection.kind }}-id" name="id" required pattern="[A-Za-z0-9][A-Za-z0-9_\-]*" aria-describedby="identifier-help">
+<label for="{{ collection.kind }}-name">Name</label><input id="{{ collection.kind }}-name" name="name">
+<label for="{{ collection.kind }}-description">Description</label><textarea id="{{ collection.kind }}-description" name="description"></textarea>
+<button>Create {{ collection.label }}</button><p role="alert"></p>
+</form></section>
+{% endfor %}
 <section><h2>Create control</h2>
-<form id="create-control">
+<form id="create-control" data-endpoint="/controls">
 <label for="identifier">Identifier</label><input id="identifier" name="id" required pattern="[A-Za-z0-9][A-Za-z0-9_\-]*" aria-describedby="identifier-help">
 <p id="identifier-help">Start with a letter or number. Use only letters, numbers, underscores and hyphens. Choose an identifier not already in use.</p>
 <label for="name">Name</label><input id="name" name="name">
@@ -31,18 +45,18 @@ document.querySelector('#copy-identifier')?.addEventListener('click', async () =
     }
 });
 
-document.querySelector('#create-control').addEventListener('submit', async event => {
+document.querySelectorAll('form[data-endpoint]').forEach(form => form.addEventListener('submit', async event => {
     event.preventDefault();
     const form = event.currentTarget;
     const button = form.querySelector('button');
-    const error = document.querySelector('#create-error');
+    const error = form.querySelector('[role=alert]');
     button.disabled = true;
     error.textContent = '';
     try {
         const data = Object.fromEntries(new FormData(form));
         data.name = data.name || null;
         data.description = data.description || null;
-        const response = await fetch('/controls', {
+        const response = await fetch(form.dataset.endpoint, {
             method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)
         });
         if (!response.ok) {
@@ -50,15 +64,28 @@ document.querySelector('#create-control').addEventListener('submit', async event
                 ? 'Identifier already exists. Choose a different identifier.'
                 : response.status === 422
                 ? 'Invalid identifier. Use the format described above.'
-                : 'Could not create control. Try again.';
+                : response.status === 404 ? 'Control no longer exists. Select a listed control.' : 'Could not create definition. Try again.';
             return;
         }
         const created = await response.json();
-        location.assign('/configuration?control=' + encodeURIComponent(created.id));
+        if (form.getAttribute('id') === 'create-control') {
+            location.assign('/configuration?control=' + encodeURIComponent(created.id));
+        } else {
+            location.reload();
+        }
     } catch {
         error.textContent = 'Could not reach the service. Check the control list before retrying.';
     } finally {
         button.disabled = false;
     }
-});
+}));
+document.querySelectorAll('[data-copy]').forEach(button => button.addEventListener('click', async () => {
+    const status = button.nextElementSibling;
+    try {
+        await navigator.clipboard.writeText(button.dataset.copy);
+        status.textContent = 'Identifier copied.';
+    } catch {
+        status.textContent = 'Clipboard unavailable. Select and copy the identifier shown above.';
+    }
+}));
 </script></main></body></html>

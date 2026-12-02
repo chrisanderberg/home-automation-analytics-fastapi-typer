@@ -9,7 +9,8 @@ from fastapi.templating import Jinja2Templates
 from analytics.definitions import Definition
 
 
-def configuration_router(list_controls: Callable[[], list[Definition]]) -> APIRouter:
+def configuration_router(list_controls: Callable[[], list[Definition]],
+                         list_children: Callable[[str, str], list[Definition]]) -> APIRouter:
     router = APIRouter()
     templates = Jinja2Templates(directory=str(Path(__file__).parent / 'templates'))
 
@@ -19,6 +20,11 @@ def configuration_router(list_controls: Callable[[], list[Definition]]) -> APIRo
         selected = next((item for item in controls if item.id == control), None)
         return templates.TemplateResponse(request=request, name='configuration.html', context={
             'controls': controls, 'selected': selected,
+            'collections': [
+                {'kind': kind, 'label': label, 'items': list_children(kind, selected.id)}
+                for kind, label in [('models', 'model'), ('conditions', 'condition'),
+                                    ('variants', 'evaluation variant')]
+            ] if selected else [],
             'error': 'Unknown control. Select a listed control.' if control and not selected else '',
         })
 

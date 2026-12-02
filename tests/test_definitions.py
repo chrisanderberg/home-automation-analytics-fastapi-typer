@@ -65,10 +65,12 @@ def test_invalid_definitions(database_url: str) -> None:
 def test_definitions_survive_restart(database_url: str) -> None:
     with TestClient(create_app(database_url)) as client:
         client.post('/controls', json={'id': 'room'})
-        client.post('/controls/room/models', json={'id': 'adaptive'})
+        for kind in ('models', 'conditions', 'variants'):
+            client.post('/controls/room/' + kind, json={'id': 'adaptive'})
     with TestClient(create_app(database_url)) as client:
-        assert client.get('/controls/room/models/adaptive').json() == {
-            'id': 'adaptive', 'name': None, 'description': None}
+        for kind in ('models', 'conditions', 'variants'):
+            assert client.get('/controls/room/' + kind).json() == [{
+                'id': 'adaptive', 'name': None, 'description': None}]
 
 
 def test_unknown_collection(database_url: str) -> None:
