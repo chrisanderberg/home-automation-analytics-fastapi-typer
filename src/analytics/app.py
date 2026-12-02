@@ -21,7 +21,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
             raise HTTPException(404, 'Unknown collection')
         with psycopg.connect(url, row_factory=dict_row) as connection:
             if new is not None:
-                connection.execute('SELECT pg_advisory_xact_lock(741903)')
+                connection.execute('SELECT pg_advisory_xact_lock(741903, hashtext(%s))', (control or new.id,))
                 if connection.execute('SELECT 1 FROM identifier_reservations WHERE kind = %s AND scope = %s AND identifier = %s',
                                       (table, control or '', new.id)).fetchone():
                     raise HTTPException(409, 'Identifier is permanently reserved. Choose a new identifier.')

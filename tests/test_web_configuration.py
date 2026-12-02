@@ -214,6 +214,7 @@ def test_delete_confirmation_and_stale_preview(live_service: str) -> None:
             dialog.get_by_role('button', name='Cancel').click()
             assert client.get('/controls/unused').status_code == 200
             page.get_by_role('button', name='Delete control', exact=True).click()
+            expect(dialog.get_by_role('button', name='Confirm deletion')).to_be_enabled()
             client.post('/controls/unused/models', json={'id': 'new'})
             dialog.get_by_role('button', name='Confirm deletion').click()
             expect(dialog).to_contain_text('fresh deletion preview')
@@ -289,4 +290,82 @@ def test_evidence_deletion_requires_typed_confirmation(live_service: str) -> Non
             button.click()
             expect(page).to_have_url(live_service + '/configuration')
             assert observe(client) == 404
+            browser.close()
+
+
+def test_description_leading_newline_survives_name_edit(live_service: str) -> None:
+    with httpx.Client(base_url=live_service) as client:
+        client.post('/controls', json={'id': 'newline', 'description': '\nOriginal'})
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            page = browser.new_page()
+            page.goto(live_service + '/configuration?control=newline')
+            form = page.locator('#edit-control')
+            expect(form.get_by_label('Edit description')).to_have_value('\nOriginal')
+            form.get_by_label('Edit name').fill('Changed')
+            with page.expect_navigation():
+                form.get_by_role('button', name='Save metadata').click()
+            assert client.get('/controls/newline').json()['description'] == '\nOriginal'
+            browser.close()
+
+
+def test_configuration_requires_javascript(live_service: str) -> None:
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        page = browser.new_page(java_script_enabled=False)
+        page.goto(live_service + '/configuration')
+        expect(page.get_by_text('JavaScript is required to save definitions and metadata.')).to_be_visible()
+        expect(page.get_by_role('button', name='Create control')).to_be_disabled()
+        assert page.locator('#create-control').get_attribute('method') == 'post'
+        browser.close()
+
+
+def test_confirmation_cannot_be_dismissed_while_pending(live_service: str) -> None:
+    with httpx.Client(base_url=live_service) as client:
+        client.post('/controls', json={'id': 'pending'})
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            page = browser.new_page()
+            requests = []
+            page.route('**/deletion-confirm', lambda route: requests.append(route))
+            page.goto(live_service + '/configuration?control=pending')
+            page.get_by_role('button', name='Delete control', exact=True).click()
+            dialog = page.get_by_role('dialog')
+            dialog.get_by_role('button', name='Confirm deletion').click()
+            expect(dialog.get_by_role('button', name='Cancel')).to_be_disabled()
+            page.keyboard.press('Escape')
+            expect(dialog).to_be_visible()
+            expect(dialog.get_by_role('button', name='Deleting…')).to_be_disabled()
+            assert requests
+            requests[0].fulfill(status=409, content_type='application/json',
+                                body='{"detail":"Request a fresh deletion preview."}')
+            expect(dialog.get_by_role('button', name='Cancel')).to_be_enabled()
+            dialog.get_by_role('button', name='Cancel').click()
+            expect(dialog).not_to_be_visible()
+            assert client.get('/controls/pending').status_code == 200
+            browser.close()
+
+
+def test_cancelled_preview_cannot_replace_new_dialog(live_service: str) -> None:
+    with httpx.Client(base_url=live_service) as client:
+        client.post('/controls', json={'id': 'stale'})
+        client.post('/controls/stale/models', json={'id': 'child'})
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            page = browser.new_page()
+            requests = []
+            page.route('**/controls/stale/deletion-preview', lambda route: requests.append(route))
+            page.goto(live_service + '/configuration?control=stale')
+            page.get_by_role('button', name='Delete control', exact=True).click()
+            dialog = page.get_by_role('dialog')
+            dialog.get_by_role('button', name='Cancel').click()
+            page.get_by_role('button', name='Delete model', exact=True).click()
+            expect(dialog).to_contain_text('models: child')
+            assert requests
+            requests[0].fulfill(status=200, content_type='application/json',
+                                body=client.post('/controls/stale/deletion-preview').text)
+            expect(dialog).to_contain_text('models: child')
+            dialog.get_by_role('button', name='Confirm deletion').click()
+            expect(page.get_by_text('No models yet.', exact=True)).to_be_visible()
+            assert client.get('/controls/stale').status_code == 200
             browser.close()

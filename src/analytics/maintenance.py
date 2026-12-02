@@ -81,7 +81,7 @@ def delete_definition(url: str, control: str, kind: str, identifier: str,
         raise HTTPException(404, 'Unknown collection')
     try:
         with psycopg.connect(url) as connection:
-            connection.execute("SELECT pg_advisory_xact_lock(741903)")
+            connection.execute('SELECT pg_advisory_xact_lock(741903, hashtext(%s))', (control,))
             # Submission inserts acquire a key-share lock on this parent through
             # their FK. Lock it first so ingestion and deletion use the same order.
             if connection.execute('SELECT id FROM controls WHERE id = %s FOR UPDATE', (control,)).fetchone() is None:
@@ -96,13 +96,22 @@ def delete_definition(url: str, control: str, kind: str, identifier: str,
                                 if item['definition']['id'] == control)
                 if kind == 'controls' or any(item['id'] == identifier for item in intended[kind]):
                     raise HTTPException(409, 'Seed-owned definition; use verified scenario cleanup')
-            state = deletion_state(connection, control, kind, identifier)
+            state: dict[str, Any] = {}
+            if preview or confirmation is not None:
+                state = deletion_state(connection, control, kind, identifier)
+            else:
+                definition_where = 'id = %s' if kind == 'controls' else 'control_id = %s AND id = %s'
+                definition_args = (identifier,) if kind == 'controls' else (control, identifier)
+                if connection.execute(sql.SQL('SELECT 1 FROM {} WHERE ' + definition_where).format(
+                        sql.Identifier(kind)), definition_args).fetchone() is None:
+                    raise HTTPException(404, 'Unknown definition')
+                where, _, args = deletion_predicates(control, kind, identifier)
+                if connection.execute('SELECT 1 FROM evidence WHERE ' + where + ' LIMIT 1', args).fetchone():
+                    raise HTTPException(409, 'Definition has recorded evidence')
             if preview:
                 return state
             if confirmation is not None and confirmation != state:
                 raise HTTPException(409, 'Definition changed. Request a fresh deletion preview.')
-            if confirmation is None and state['evidence_records']:
-                raise HTTPException(409, 'Definition has recorded evidence')
             if confirmation is not None:
                 where, retry_where, args = deletion_predicates(control, kind, identifier)
                 connection.execute('DELETE FROM submissions WHERE ' + retry_where, args)

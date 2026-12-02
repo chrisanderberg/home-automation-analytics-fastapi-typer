@@ -47,10 +47,12 @@ def test_scopes_and_evidence_invalidate_confirmation(database_url):
 def test_seed_cannot_reclaim_deleted_control(database_url):
     with TestClient(create_app(database_url)) as client:
         client.post('/controls', json={'id': 'retired'})
-        client.delete('/controls/retired')
+        assert client.delete('/controls/retired').status_code == 204
         manifest = {'scenario': 'example', 'version': 1, 'controls': [{
             'definition': {'id': 'retired'}, 'models': [], 'conditions': [], 'variants': [], 'submissions': []}]}
-        assert client.post('/seeds', json=manifest).status_code == 409
+        response = client.post('/seeds', json=manifest)
+        assert response.status_code == 409
+        assert 'permanently reserved' in response.text
         assert client.get('/seeds/example/1').status_code == 404
 
 
@@ -127,6 +129,7 @@ def test_evidence_scope_counters_retries_and_restart(database_url, kind):
         assert client.delete(path).status_code == 409
         assert client.post(path + '/deletion-confirm', json=preview).status_code == 204
     with TestClient(create_app(database_url)) as client:
+        before_replay = client.get('/controls/room/data.csv').text if kind != 'controls' else None
         field = {'models': 'model', 'conditions': 'condition', 'variants': 'variant'}.get(kind)
         for key, payload in payloads:
             removed = kind == 'controls' or payload[field] == 'one'
@@ -137,7 +140,8 @@ def test_evidence_scope_counters_retries_and_restart(database_url, kind):
                                    json={**payload, 'acceptable_holding_ms': 101},
                                    headers={'Idempotency-Key': key}).status_code == 409
         if kind != 'controls':
-            assert len(client.get('/controls/room/data.csv').text.splitlines()) == 5
+            assert client.get('/controls/room/data.csv').text == before_replay
+            assert len(before_replay.splitlines()) == 5
         collection = '/controls' if kind == 'controls' else '/controls/room/' + kind
         assert client.post(collection, json={'id': 'room' if kind == 'controls' else 'one'}).status_code == 409
 
@@ -149,9 +153,10 @@ def test_counter_submission_racing_confirm(database_url, kind):
     from test_maintenance import configure, observe
     with TestClient(create_app(database_url)) as client:
         configure(client)
-        observe(client)
+        assert observe(client) == 204
         path = '/controls/room' + ('' if kind == 'controls' else '/' + kind + '/one')
         preview = client.post(path + '/deletion-preview').json()
+        assert preview['evidence_records'] == 1
         barrier = Barrier(2)
 
         def submit():

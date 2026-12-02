@@ -96,7 +96,12 @@ def seed_router(url: str) -> APIRouter:
         fingerprint = manifest_fingerprint(payload)
         try:
             with psycopg.connect(url) as connection:
-                connection.execute('SELECT pg_advisory_xact_lock(741903)')
+                # Order the actual lock keys, including possible hash collisions.
+                lock_keys = connection.execute(
+                    'SELECT DISTINCT hashtext(identity) FROM unnest(%s::text[]) AS identity ORDER BY 1',
+                    ([item.definition.id for item in manifest.controls],)).fetchall()
+                for (key,) in lock_keys:
+                    connection.execute('SELECT pg_advisory_xact_lock(741903, %s)', (key,))
                 for control in manifest.controls:
                     if connection.execute("SELECT 1 FROM identifier_reservations WHERE kind = 'controls' AND scope = '' AND identifier = %s", (control.definition.id,)).fetchone():
                         raise HTTPException(409, 'Identifier is permanently reserved. Choose a new identifier.')

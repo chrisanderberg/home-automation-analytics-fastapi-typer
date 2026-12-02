@@ -1,10 +1,11 @@
 {% macro metadata_editor(item, key, endpoint) %}
-<form id="edit-{{ key }}" data-metadata-endpoint="{{ endpoint }}">
+<form method="post" id="edit-{{ key }}" data-metadata-endpoint="{{ endpoint }}">
 <p>Identifiers and owning controls are fixed. Create a new model for materially changed behavior or a new evaluation variant for changed measurement definitions.</p>
 <p>Editing seed-owned metadata can prevent verified scenario cleanup.</p>
 <label for="edit-{{ key }}-name">Edit name</label><input id="edit-{{ key }}-name" name="name" value="{{ item.name or '' }}">
-<label for="edit-{{ key }}-description">Edit description</label><textarea id="edit-{{ key }}-description" name="description">{{ item.description or '' }}</textarea>
-<button>Save metadata</button><p role="alert"></p>
+<label for="edit-{{ key }}-description">Edit description</label><textarea id="edit-{{ key }}-description" name="description">
+{{ item.description or '' }}</textarea>
+<button disabled>Save metadata</button><p role="alert"></p>
 </form>
 {% endmacro %}
 <!doctype html>
@@ -12,7 +13,7 @@
 <style>
 *{box-sizing:border-box}body{background:#f5f7fa;color:#162438;font:1rem/1.5 system-ui,sans-serif;margin:0}main{max-width:65rem;margin:auto;padding:1.5rem}label{display:block;margin-top:1rem}input,textarea,button{font:inherit;padding:.5rem;max-width:100%}input,textarea{display:block;width:30rem}button{margin-top:1rem;cursor:pointer}a{color:#193d67}section{margin-top:2rem}dd,li,h2{overflow-wrap:anywhere}dd{white-space:pre-wrap}:focus-visible{outline:3px solid #296dbf;outline-offset:3px}
 </style></head><body><main>
-<h1>Configuration</h1>
+<h1>Configuration</h1><p id="javascript-required">JavaScript is required to save definitions and metadata.</p>
 <a href="/reports{% if selected %}?control={{ selected.id | urlencode }}{% endif %}">Reports</a>
 <p>Register analytics definitions here. This does not install or run automation. Your external control system owns automation behavior and measurement.</p>
 <section><h2>Controls</h2>
@@ -27,21 +28,21 @@
 <article><dl><dt>Identifier</dt><dd>{{ item.id }}</dd><dt>Name</dt><dd>{{ item.name or 'Not set' }}</dd><dt>Description</dt><dd>{{ item.description or 'Not set' }}</dd></dl>
 <button type="button" data-copy="{{ item.id }}">Copy identifier</button><p role="status"></p><button type="button" data-delete="/controls/{{ selected.id | urlencode }}/{{ collection.kind }}/{{ item.id | urlencode }}">Delete {{ collection.label }}</button>{{ metadata_editor(item, collection.kind ~ "-" ~ item.id, "/controls/" ~ selected.id ~ "/" ~ collection.kind ~ "/" ~ item.id) }}</article>
 {% else %}<p>No {{ collection.kind }} yet.</p>{% endfor %}
-<form data-endpoint="/controls/{{ selected.id | urlencode }}/{{ collection.kind }}">
+<form method="post" data-endpoint="/controls/{{ selected.id | urlencode }}/{{ collection.kind }}">
 <h3>Create {{ collection.label }}</h3>
 <label for="{{ collection.kind }}-id">Identifier</label><input id="{{ collection.kind }}-id" name="id" required pattern="[A-Za-z0-9][A-Za-z0-9_\-]*" aria-describedby="identifier-help">
 <label for="{{ collection.kind }}-name">Name</label><input id="{{ collection.kind }}-name" name="name">
 <label for="{{ collection.kind }}-description">Description</label><textarea id="{{ collection.kind }}-description" name="description"></textarea>
-<button>Create {{ collection.label }}</button><p role="alert"></p>
+<button disabled>Create {{ collection.label }}</button><p role="alert"></p>
 </form></section>
 {% endfor %}
 <section><h2>Create control</h2>
-<form id="create-control" data-endpoint="/controls">
+<form method="post" id="create-control" data-endpoint="/controls">
 <label for="identifier">Identifier</label><input id="identifier" name="id" required pattern="[A-Za-z0-9][A-Za-z0-9_\-]*" aria-describedby="identifier-help">
 <p id="identifier-help">Start with a letter or number. Use only letters, numbers, underscores and hyphens. Choose an identifier not already in use.</p>
 <label for="name">Name</label><input id="name" name="name">
 <label for="description">Description</label><textarea id="description" name="description"></textarea>
-<button>Create control</button><p id="create-error" role="alert"></p>
+<button disabled>Create control</button><p id="create-error" role="alert"></p>
 </form></section>
 <dialog id="delete-dialog" aria-label="Delete definition"><h2>Delete definition</h2><p id="delete-details"></p><p>Stop or update external submissions. Deletion does not stop external automation. Deleted identifiers remain permanently reserved.</p><label id="delete-typing" hidden>Associated data will be deleted. Type identifier to confirm <input id="delete-identifier" aria-label="Type identifier to confirm"></label><p id="delete-error" role="alert"></p><button id="delete-confirm">Confirm deletion</button><button id="delete-cancel">Cancel</button></dialog>
 <script>
@@ -49,13 +50,18 @@ const dialog = document.querySelector('#delete-dialog');
 const deletionError = document.querySelector('#delete-error');
 const confirmButton = document.querySelector('#delete-confirm');
 let endpoint, preview;
+let opening = 0, pending = false;
+const cancelButton = document.querySelector("#delete-cancel");
+dialog.addEventListener("cancel", event => { if (pending) event.preventDefault(); });
+dialog.addEventListener("close", () => { opening++; });
 const typedIdentifier = document.querySelector('#delete-identifier');
 const typing = document.querySelector('#delete-typing');
 typedIdentifier.oninput = () => {
     confirmButton.disabled = !preview || (preview.evidence_records > 0 && typedIdentifier.value !== preview.identifier);
 };
-document.querySelector('#delete-cancel').onclick = () => dialog.close();
+cancelButton.onclick = () => { if (!pending) dialog.close(); };
 document.querySelectorAll('[data-delete]').forEach(button => button.onclick = async () => {
+    const request = ++opening;
     endpoint = button.dataset.delete;
     preview = null;
     typedIdentifier.value = '';
@@ -68,6 +74,7 @@ document.querySelectorAll('[data-delete]').forEach(button => button.onclick = as
     try {
         const response = await fetch(endpoint + '/deletion-preview', {method:'POST'});
         const data = await response.json();
+        if (request !== opening || !dialog.open) return;
         if (!response.ok) { deletionError.textContent = data.detail; return; }
         preview = data;
         document.querySelector('#delete-details').textContent = data.kind + ': ' + data.identifier + '. ' + Object.entries(data.children).map(([kind,count]) => kind + ': ' + count).join(', ');
@@ -75,9 +82,13 @@ document.querySelectorAll('[data-delete]').forEach(button => button.onclick = as
         typing.hidden = data.evidence_records === 0;
         confirmButton.textContent = data.evidence_records ? 'Delete definition and data' : 'Confirm deletion';
         typedIdentifier.oninput();
-    } catch { deletionError.textContent = 'Could not reach service. Request a fresh deletion preview.'; }
+    } catch { if (request !== opening || !dialog.open) return; deletionError.textContent = 'Could not reach service. Request a fresh deletion preview.'; }
 });
 confirmButton.onclick = async () => {
+    if (pending || !preview) return;
+    pending = true;
+    cancelButton.disabled = true;
+    confirmButton.textContent = 'Deleting…';
     confirmButton.disabled = true;
     const confirmation = preview;
     preview = null;
@@ -87,6 +98,7 @@ confirmButton.onclick = async () => {
         if (confirmation.kind === 'controls') location.assign('/configuration');
         else location.reload();
     } catch { deletionError.textContent = 'Check definitions and request a fresh deletion preview.'; }
+    finally { pending = false; cancelButton.disabled = false; confirmButton.textContent = confirmation.evidence_records ? 'Delete definition and data' : 'Confirm deletion'; }
 };
 document.querySelectorAll('[data-metadata-endpoint]').forEach(form => form.addEventListener('submit', async event => {
     event.preventDefault();
@@ -169,4 +181,6 @@ document.querySelectorAll('[data-copy]').forEach(button => button.addEventListen
         status.textContent = 'Clipboard unavailable. Select and copy the identifier shown above.';
     }
 }));
+document.querySelector('#javascript-required').hidden = true;
+document.querySelectorAll('form button').forEach(button => { button.disabled = false; });
 </script></main></body></html>
