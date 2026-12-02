@@ -185,6 +185,8 @@ def test_explicit_confirmation_cannot_bypass_seed_ownership(database_url):
             'models': [{'id': 'one'}], 'conditions': [{'id': 'one'}],
             'variants': [{'id': 'one'}], 'submissions': []}]}
         assert client.post('/seeds', json=manifest).status_code == 200
+        for kind in ('models', 'conditions', 'variants'):
+            assert client.post('/controls/seeded/' + kind, json={'id': 'one'}).status_code == 201
         for suffix in ('', '/models/one', '/conditions/one', '/variants/one'):
             path = '/controls/seeded' + suffix
             assert client.post(path + '/deletion-preview').status_code == 409
