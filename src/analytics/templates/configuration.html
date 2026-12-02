@@ -1,3 +1,12 @@
+{% macro metadata_editor(item, key, endpoint) %}
+<form id="edit-{{ key }}" data-metadata-endpoint="{{ endpoint }}">
+<p>Identifiers and owning controls are fixed. Create a new model for materially changed behavior or a new evaluation variant for changed measurement definitions.</p>
+<p>Editing seed-owned metadata can prevent verified scenario cleanup.</p>
+<label for="edit-{{ key }}-name">Edit name</label><input id="edit-{{ key }}-name" name="name" value="{{ item.name or '' }}">
+<label for="edit-{{ key }}-description">Edit description</label><textarea id="edit-{{ key }}-description" name="description">{{ item.description or '' }}</textarea>
+<button>Save metadata</button><p role="alert"></p>
+</form>
+{% endmacro %}
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Configuration</title>
 <style>
@@ -11,12 +20,12 @@
 {% else %}<p>No controls yet.</p><p>Create a control to begin defining your analytics.</p>{% endif %}
 {% if error %}<p role="alert">{{ error }}</p>{% endif %}
 </section>
-{% if selected %}<section><h2>{{ selected.id }}</h2><dl><dt>Identifier</dt><dd id="selected-id">{{ selected.id }}</dd><dt>Name</dt><dd>{{ selected.name or 'Not set' }}</dd><dt>Description</dt><dd>{{ selected.description or 'Not set' }}</dd></dl><button id="copy-identifier" type="button">Copy identifier</button><button type="button" data-delete="/controls/{{ selected.id | urlencode }}">Delete control</button><p id="copy-status" role="status"></p></section>{% endif %}
+{% if selected %}<section><h2>{{ selected.id }}</h2><dl><dt>Identifier</dt><dd id="selected-id">{{ selected.id }}</dd><dt>Name</dt><dd>{{ selected.name or 'Not set' }}</dd><dt>Description</dt><dd>{{ selected.description or 'Not set' }}</dd></dl><button id="copy-identifier" type="button">Copy identifier</button><button type="button" data-delete="/controls/{{ selected.id | urlencode }}">Delete control</button><p id="copy-status" role="status"></p>{{ metadata_editor(selected, "control", "/controls/" ~ selected.id) }}</section>{% endif %}
 {% for collection in collections %}
 <section id="{{ collection.kind }}"><h2>{{ 'Evaluation variants' if collection.kind == 'variants' else collection.kind | capitalize }}</h2>
 {% for item in collection['items'] %}
 <article><dl><dt>Identifier</dt><dd>{{ item.id }}</dd><dt>Name</dt><dd>{{ item.name or 'Not set' }}</dd><dt>Description</dt><dd>{{ item.description or 'Not set' }}</dd></dl>
-<button type="button" data-copy="{{ item.id }}">Copy identifier</button><p role="status"></p><button type="button" data-delete="/controls/{{ selected.id | urlencode }}/{{ collection.kind }}/{{ item.id | urlencode }}">Delete {{ collection.label }}</button></article>
+<button type="button" data-copy="{{ item.id }}">Copy identifier</button><p role="status"></p><button type="button" data-delete="/controls/{{ selected.id | urlencode }}/{{ collection.kind }}/{{ item.id | urlencode }}">Delete {{ collection.label }}</button>{{ metadata_editor(item, collection.kind ~ "-" ~ item.id, "/controls/" ~ selected.id ~ "/" ~ collection.kind ~ "/" ~ item.id) }}</article>
 {% else %}<p>No {{ collection.kind }} yet.</p>{% endfor %}
 <form data-endpoint="/controls/{{ selected.id | urlencode }}/{{ collection.kind }}">
 <h3>Create {{ collection.label }}</h3>
@@ -66,6 +75,33 @@ confirmButton.onclick = async () => {
         else location.reload();
     } catch { deletionError.textContent = 'Check definitions and request a fresh deletion preview.'; }
 };
+document.querySelectorAll('[data-metadata-endpoint]').forEach(form => form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const button = form.querySelector('button');
+    const error = form.querySelector('[role=alert]');
+    button.disabled = true;
+    error.textContent = '';
+    try {
+        const data = Object.fromEntries(new FormData(form));
+        const response = await fetch(form.dataset.metadataEndpoint, {
+            method: 'PATCH', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({name: data.name || null, description: data.description || null})
+        });
+        if (!response.ok) {
+            error.textContent = response.status === 404
+                ? 'Definition no longer exists. Refresh configuration and select an existing definition.'
+                : response.status === 422
+                ? 'Invalid metadata. Name and description must be text. Correct the fields and retry.'
+                : 'Could not save metadata. Try again.';
+            return;
+        }
+        location.reload();
+    } catch {
+        error.textContent = 'Could not reach the service. Refresh configuration before retrying.';
+    } finally {
+        button.disabled = false;
+    }
+}));
 
 document.querySelector('#copy-identifier')?.addEventListener('click', async () => {
     const status = document.querySelector('#copy-status');

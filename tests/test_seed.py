@@ -86,10 +86,10 @@ def test_schema_upgrade_preserves_existing_controls(database_url: str) -> None:
     from alembic.config import Config
     config = Config('alembic.ini')
     config.attributes['database_url'] = database_url
-    command.downgrade(config, '0002')
     with TestClient(create_app(database_url)) as client:
         assert client.post('/controls', json={'id': 'existing'}).status_code == 201
         before = client.get('/controls').json()
+    command.downgrade(config, '0002')
     command.upgrade(config, 'head')
     with TestClient(create_app(database_url)) as client:
         assert client.get('/controls').json() == before

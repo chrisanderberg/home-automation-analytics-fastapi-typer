@@ -182,3 +182,74 @@ def test_delete_children_and_protected_control(live_service: str) -> None:
             expect(page.get_by_role('dialog')).to_contain_text('verified scenario cleanup')
             expect(page.get_by_role('button', name='Confirm deletion')).to_be_disabled()
             browser.close()
+
+
+def test_edit_and_clear_metadata(live_service: str) -> None:
+    with httpx.Client(base_url=live_service) as client:
+        client.post('/controls', json={'id': 'room'})
+        for kind in ('models', 'conditions', 'variants'):
+            client.post(f'/controls/room/{kind}', json={'id': 'one'})
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        page = browser.new_page()
+        page.goto(live_service + '/configuration?control=room')
+        for key, path in [('control', '/controls/room')] + [
+            (kind + '-one', f'/controls/room/{kind}/one')
+            for kind in ('models', 'conditions', 'variants')
+        ]:
+            form = page.locator('#edit-' + key)
+            expect(form.get_by_text('Editing seed-owned metadata can prevent verified scenario cleanup.')).to_be_visible()
+            assert form.locator('[name=id], [name=control_id]').count() == 0
+            for name, description in [('Updated name', 'Updated description'), ('', '')]:
+                form.get_by_label('Edit name', exact=True).fill(name)
+                form.get_by_label('Edit description', exact=True).fill(description)
+                with page.expect_navigation():
+                    form.get_by_role('button', name='Save metadata').click()
+                page.reload()
+                expect(form.get_by_label('Edit name', exact=True)).to_have_value(name)
+                expect(form.get_by_label('Edit description', exact=True)).to_have_value(description)
+                with httpx.Client(base_url=live_service) as client:
+                    assert client.get(path).json() == {
+                        'id': path.rsplit('/', 1)[1], 'name': name or None,
+                        'description': description or None}
+        browser.close()
+
+
+def test_edit_missing_definition_feedback(live_service: str) -> None:
+    with httpx.Client(base_url=live_service) as client:
+        assert client.post('/controls', json={'id': 'room'}).status_code == 201
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            page = browser.new_page()
+            page.goto(live_service + '/configuration?control=room')
+            assert client.delete('/controls/room').status_code == 204
+            form = page.locator('#edit-control')
+            form.get_by_label('Edit name', exact=True).fill('Updated')
+            form.get_by_role('button', name='Save metadata').click()
+            expect(form.get_by_role('alert')).to_have_text(
+                'Definition no longer exists. Refresh configuration and select an existing definition.')
+            expect(form.get_by_label('Edit name', exact=True)).to_have_value('Updated')
+            browser.close()
+
+
+def test_seed_metadata_warning_and_allowed_edit(live_service: str) -> None:
+    with httpx.Client(base_url=live_service) as client:
+        assert client.post('/seeds', json={
+            'scenario': 'example', 'version': 1, 'controls': [{
+                'definition': {'id': 'seed-room'}, 'models': [], 'conditions': [],
+                'variants': [], 'submissions': [],
+            }],
+        }).status_code == 200
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            page = browser.new_page()
+            page.goto(live_service + '/configuration?control=seed-room')
+            form = page.locator('#edit-control')
+            expect(form.get_by_text(
+                'Editing seed-owned metadata can prevent verified scenario cleanup.')).to_be_visible()
+            form.get_by_label('Edit name', exact=True).fill('Changed seed')
+            with page.expect_navigation():
+                form.get_by_role('button', name='Save metadata').click()
+            assert client.get('/controls/seed-room').json()['name'] == 'Changed seed'
+            assert client.delete('/seeds/example/1').status_code == 409
+            browser.close()

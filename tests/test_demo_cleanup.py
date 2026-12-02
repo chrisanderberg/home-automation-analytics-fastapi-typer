@@ -66,7 +66,7 @@ def test_cleanup_races_with_public_writes(live_service: str, tmp_path: Path, kin
             if kind == 'metadata':
                 return httpx.patch(base + '/models/alpha', json={'description': 'outside'}).status_code
             if kind == 'definition':
-                return httpx.post(base + '/models', json={'id': 'outside'}).status_code
+                return httpx.post(base + '/models', json={'id': f'outside-{attempt}'}).status_code
             return httpx.post(base + '/observations', json=submission['payload'],
                 headers={'Idempotency-Key': submission['key'] if kind == 'replay' else 'outside'}).status_code
 
@@ -93,8 +93,8 @@ def test_cleanup_races_with_public_writes(live_service: str, tmp_path: Path, kin
                 assert httpx.get(base + '/models/alpha').json()['description'] == 'outside'
                 assert httpx.patch(base + '/models/alpha', json={'description': 'First strategy'}).status_code == 200
             else:
-                assert httpx.get(base + '/models/outside').status_code == 200
-                assert httpx.delete(base + '/models/outside').status_code == 204
+                assert httpx.get(base + f'/models/outside-{attempt}').status_code == 200
+                assert httpx.delete(base + f'/models/outside-{attempt}').status_code == 204
             assert httpx.delete(live_service + '/seeds/overview/1').status_code == 204
 
 

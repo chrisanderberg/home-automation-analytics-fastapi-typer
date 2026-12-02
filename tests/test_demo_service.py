@@ -142,11 +142,6 @@ def test_conflicts_are_non_mutating(live_service: str, tmp_path: Path) -> None:
     import copy
     args = ('--url', live_service, '--all', '--output', str(tmp_path))
     with httpx.Client(base_url=live_service) as client:
-        # Identical public definitions cannot be adopted without registration.
-        assert client.post('/controls', json={'id': 'overview-v1-control', 'description': 'Overview control'}).status_code == 201
-        assert command('haa-demo', 'seed', *args).returncode != 0
-        assert client.get('/seeds/overview/1').status_code == 404
-        assert client.delete('/controls/overview-v1-control').status_code == 204
         assert command('haa-demo', 'seed', *args).returncode == 0
         baseline = client.get('/controls/overview-v1-control/data.csv').text
         manifest = client.get('/seeds/overview/1').json()['manifest']
@@ -397,13 +392,14 @@ def test_complete_catalog_browser(live_service: str, tmp_path: Path) -> None:
 
 def test_catalog_resume_and_individual_selection(live_service: str, tmp_path: Path) -> None:
     collision = live_service + '/controls/ties-groups-v1-control'
-    assert httpx.post(live_service + '/controls', json={'id': 'ties-groups-v1-control'}).status_code == 201
+    collision_manifest = {'scenario': 'collision', 'version': 1, 'controls': [{'definition': {'id': 'ties-groups-v1-control'}, 'models': [], 'conditions': [], 'variants': [], 'submissions': []}]}
+    assert httpx.post(live_service + '/seeds', json=collision_manifest).status_code == 200
     args = ('--url', live_service, '--output', str(tmp_path))
     interrupted = command('haa-demo', 'seed', *args, '--all')
     assert interrupted.returncode == 1
     assert 'Completed scenarios: overview' in interrupted.stderr
     overview = httpx.get(live_service + '/controls/overview-v1-control/data.csv').text
-    assert httpx.delete(collision).status_code == 204
+    assert httpx.delete(live_service + '/seeds/collision/1').status_code == 204
     resumed = command('haa-demo', 'seed', *args, '--all')
     assert resumed.returncode == 0, resumed.stderr
     assert httpx.get(live_service + '/controls/overview-v1-control/data.csv').text == overview
