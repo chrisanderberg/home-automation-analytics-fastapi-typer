@@ -23,10 +23,10 @@ Coverage limits: Chromium only; application-instance rather than PostgreSQL-proc
 
 ## CodeRabbit
 
-Requested separately after implementation. CLI help was checked. Both `coderabbit auth status` and `coderabbit auth status --agent` failed with `credentials_unavailable`: saved sign-in is inaccessible in this environment. An agent OAuth login was started and is waiting for browser authentication. No CodeRabbit review has completed yet.
+Requested separately after implementation. CLI help was checked. Both `coderabbit auth status` and `coderabbit auth status --agent` failed with `credentials_unavailable`: saved sign-in is inaccessible in this environment. Authentication subsequently succeeded. CodeRabbit completed its review of committed changes through a05b6a8 with ten findings: two major and eight minor. See coderabbit-findings.md for scope, command, and findings; fixes are pending.
 
 Planned review: committed implementation changes since baseline 1155218, with repository review criteria, glossary, relevant ADRs, parent specification, and all five tickets supplied as instructions.
 
 ## Comments
 
-- 2026-12-02: Both local review axes completed. Standards: one low finding addressed, zero hard violations. Spec: zero findings. CodeRabbit remains pending authentication.
+- 2026-12-02: Both local review axes completed. Standards: one low finding addressed, zero hard violations. Spec: zero findings. CodeRabbit subsequently completed; findings are awaiting disposition.
