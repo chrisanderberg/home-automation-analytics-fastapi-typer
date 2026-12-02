@@ -1,3 +1,5 @@
+import pytest
+
 from fastapi.testclient import TestClient
 from analytics.app import create_app
 
@@ -72,5 +74,123 @@ def test_upgrade_preserves_evidence_retry_and_seed_ownership(database_url):
         assert client.get('/controls/room/data.csv').text == before
         assert client.delete('/controls/seeded').status_code == 409
         assert client.post('/controls/seeded/deletion-preview').status_code == 409
+        assert client.delete('/seeds/example/1').status_code == 204
+        assert client.post('/seeds', json=manifest).status_code == 200
+
+
+def test_explicit_evidence_deletion(database_url):
+    from test_maintenance import configure, observe
+    with TestClient(create_app(database_url)) as client:
+        configure(client)
+        assert observe(client) == 204
+        path = '/controls/room/models/one'
+        response = client.post(path + '/deletion-preview')
+        assert response.status_code == 200
+        preview = response.json()
+        assert preview['evidence_records'] == 1
+        assert client.delete(path).status_code == 409
+        assert client.post(path + '/deletion-confirm', json=preview).status_code == 204
+        assert observe(client) == 404
+        assert client.post('/controls/room/models', json={'id': 'one'}).status_code == 409
+
+
+@pytest.mark.parametrize('kind', ['controls', 'models', 'conditions', 'variants'])
+def test_evidence_scope_counters_retries_and_restart(database_url, kind):
+    from test_maintenance import configure
+    with TestClient(create_app(database_url)) as client:
+        configure(client)
+        for collection in ('models', 'conditions', 'variants'):
+            client.post('/controls/room/' + collection, json={'id': 'two'})
+        payloads = []
+        for model in ('one', 'two'):
+            for condition in ('one', 'two'):
+                for variant in ('one', 'two'):
+                    payload = dict(model=model, condition=condition, variant=variant,
+                                   acceptable_holding_ms=100, unacceptable_holding_ms=20,
+                                   acceptable_to_unacceptable_transitions=3,
+                                   unacceptable_to_acceptable_transitions=1)
+                    key = model + condition + variant
+                    assert client.post('/controls/room/observations', json=payload,
+                                       headers={'Idempotency-Key': key}).status_code == 204
+                    payloads.append((key, payload))
+        path = '/controls/room' + ('' if kind == 'controls' else '/' + kind + '/one')
+        preview = client.post(path + '/deletion-preview').json()
+        assert preview['evidence_records'] == (8 if kind == 'controls' else 4)
+        assert client.post('/controls/room/observations', json=payloads[0][1],
+                           headers={'Idempotency-Key': 'counter-change'}).status_code == 204
+        before = client.get('/controls/room/data.csv').text
+        assert client.post(path + '/deletion-confirm', json=preview).status_code == 409
+        assert client.get('/controls/room/data.csv').text == before
+        assert client.get(path).status_code == 200
+        preview = client.post(path + '/deletion-preview').json()
+        assert preview['evidence_records'] == (8 if kind == 'controls' else 4)
+        assert client.delete(path).status_code == 409
+        assert client.post(path + '/deletion-confirm', json=preview).status_code == 204
+    with TestClient(create_app(database_url)) as client:
+        field = {'models': 'model', 'conditions': 'condition', 'variants': 'variant'}.get(kind)
+        for key, payload in payloads:
+            removed = kind == 'controls' or payload[field] == 'one'
+            assert client.post('/controls/room/observations', json=payload,
+                               headers={'Idempotency-Key': key}).status_code == (404 if removed else 204)
+            if not removed:
+                assert client.post('/controls/room/observations',
+                                   json={**payload, 'acceptable_holding_ms': 101},
+                                   headers={'Idempotency-Key': key}).status_code == 409
+        if kind != 'controls':
+            assert len(client.get('/controls/room/data.csv').text.splitlines()) == 5
+        collection = '/controls' if kind == 'controls' else '/controls/room/' + kind
+        assert client.post(collection, json={'id': 'room' if kind == 'controls' else 'one'}).status_code == 409
+
+
+@pytest.mark.parametrize('kind', ['controls', 'models', 'conditions', 'variants'])
+def test_counter_submission_racing_confirm(database_url, kind):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    from test_maintenance import configure, observe
+    with TestClient(create_app(database_url)) as client:
+        configure(client)
+        observe(client)
+        path = '/controls/room' + ('' if kind == 'controls' else '/' + kind + '/one')
+        preview = client.post(path + '/deletion-preview').json()
+        barrier = Barrier(2)
+
+        def submit():
+            barrier.wait(timeout=10)
+            return client.post('/controls/room/observations', headers={'Idempotency-Key': 'new'}, json={
+                'model': 'one', 'condition': 'one', 'variant': 'one',
+                'acceptable_holding_ms': 1, 'unacceptable_holding_ms': 0,
+                'acceptable_to_unacceptable_transitions': 0,
+                'unacceptable_to_acceptable_transitions': 0}).status_code
+
+        def delete():
+            barrier.wait(timeout=10)
+            return client.post(path + '/deletion-confirm', json=preview).status_code
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            submission, deletion = pool.submit(submit), pool.submit(delete)
+            outcome = submission.result(timeout=20), deletion.result(timeout=20)
+        assert outcome in ((204, 409), (404, 204))
+        if outcome == (204, 409):
+            assert client.get('/controls/room/data.csv').text.splitlines()[1:] == ['one,one,one,101,20,3,1']
+            assert observe(client) == 204
+        else:
+            assert client.get(path).status_code == 404
+            assert observe(client) == 404
+
+
+def test_explicit_confirmation_cannot_bypass_seed_ownership(database_url):
+    with TestClient(create_app(database_url)) as client:
+        manifest = {'scenario': 'example', 'version': 1, 'controls': [{
+            'definition': {'id': 'seeded'},
+            'models': [{'id': 'one'}], 'conditions': [{'id': 'one'}],
+            'variants': [{'id': 'one'}], 'submissions': []}]}
+        assert client.post('/seeds', json=manifest).status_code == 200
+        for suffix in ('', '/models/one', '/conditions/one', '/variants/one'):
+            path = '/controls/seeded' + suffix
+            assert client.post(path + '/deletion-preview').status_code == 409
+            response = client.post(path + '/deletion-confirm', json={})
+            assert response.status_code == 409
+            assert 'verified scenario cleanup' in response.text
+            assert client.get(path).status_code == 200
         assert client.delete('/seeds/example/1').status_code == 204
         assert client.post('/seeds', json=manifest).status_code == 200

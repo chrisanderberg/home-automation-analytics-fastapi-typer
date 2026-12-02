@@ -253,3 +253,40 @@ def test_delete_children_and_protected_control(live_service: str) -> None:
             expect(page.get_by_role('dialog')).to_contain_text('verified scenario cleanup')
             expect(page.get_by_role('button', name='Confirm deletion')).to_be_disabled()
             browser.close()
+
+
+def test_evidence_deletion_requires_typed_confirmation(live_service: str) -> None:
+    from test_maintenance import configure, observe
+    with httpx.Client(base_url=live_service) as client:
+        configure(client)
+        observe(client)
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            page = browser.new_page()
+            page.goto(live_service + '/configuration?control=room')
+            page.get_by_role('button', name='Delete control', exact=True).click()
+            dialog = page.get_by_role('dialog')
+            expect(dialog).to_contain_text('1 accumulated evidence records')
+            expect(dialog).to_contain_text('Associated data will be deleted')
+            button = dialog.get_by_role('button', name='Delete definition and data')
+            expect(button).to_be_disabled()
+            dialog.get_by_label('Type identifier to confirm').fill('wrong')
+            expect(button).to_be_disabled()
+            dialog.get_by_label('Type identifier to confirm').fill('room')
+            expect(button).to_be_enabled()
+            dialog.get_by_role('button', name='Cancel').click()
+            assert client.get('/controls/room').status_code == 200
+            page.get_by_role('button', name='Delete control', exact=True).click()
+            expect(button).to_be_disabled()
+            dialog.get_by_label('Type identifier to confirm').fill('room')
+            client.post('/controls/room/models', json={'id': 'new'})
+            button.click()
+            expect(dialog).to_contain_text('fresh deletion preview')
+            expect(button).to_be_disabled()
+            dialog.get_by_role('button', name='Cancel').click()
+            page.get_by_role('button', name='Delete control', exact=True).click()
+            dialog.get_by_label('Type identifier to confirm').fill('room')
+            button.click()
+            expect(page).to_have_url(live_service + '/configuration')
+            assert observe(client) == 404
+            browser.close()

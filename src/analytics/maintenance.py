@@ -61,9 +61,13 @@ def deletion_state(connection: psycopg.Connection[Any], control: str, kind: str,
     if kind != 'controls':
         where += ' AND ' + {'models': 'model', 'conditions': 'condition', 'variants': 'variant'}[kind] + ' = %s'
         args.append(identifier)
-    if connection.execute('SELECT 1 FROM evidence WHERE ' + where + ' LIMIT 1', args).fetchone():
-        raise HTTPException(409, 'Definition has recorded evidence. Request a fresh preview after resolving evidence.')
-    return {'kind': kind, 'identifier': identifier, 'children': children,
+    evidence = connection.execute('SELECT * FROM evidence WHERE ' + where + ' ORDER BY model, condition, variant', args).fetchall()
+    state.append(evidence)
+    retry_where = 'control_id = %s'
+    if kind != 'controls':
+        retry_where += " AND payload->>'" + {'models': 'model', 'conditions': 'condition', 'variants': 'variant'}[kind] + "' = %s"
+    state.append(connection.execute('SELECT * FROM submissions WHERE ' + retry_where + ' ORDER BY key', args).fetchall())
+    return {'kind': kind, 'identifier': identifier, 'children': children, 'evidence_records': len(evidence),
             'token': hashlib.sha256(json.dumps(state, default=str).encode()).hexdigest()}
 
 
@@ -93,6 +97,19 @@ def delete_definition(url: str, control: str, kind: str, identifier: str,
                 return state
             if confirmation is not None and confirmation != state:
                 raise HTTPException(409, 'Definition changed. Request a fresh deletion preview.')
+            if confirmation is None and state['evidence_records']:
+                raise HTTPException(409, 'Definition has recorded evidence')
+            if confirmation is not None:
+                where = 'control_id = %s'
+                args = [control]
+                retry_where = where
+                if kind != 'controls':
+                    field = {'models': 'model', 'conditions': 'condition', 'variants': 'variant'}[kind]
+                    where += ' AND ' + field + ' = %s'
+                    retry_where += " AND payload->>'" + field + "' = %s"
+                    args.append(identifier)
+                connection.execute('DELETE FROM submissions WHERE ' + retry_where, args)
+                connection.execute('DELETE FROM evidence WHERE ' + where, args)
             if kind == 'controls':
                 for child in ('models', 'conditions', 'variants'):
                     connection.execute(sql.SQL(

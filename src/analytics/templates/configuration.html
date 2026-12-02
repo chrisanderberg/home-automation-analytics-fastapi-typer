@@ -43,16 +43,24 @@
 <label for="description">Description</label><textarea id="description" name="description"></textarea>
 <button>Create control</button><p id="create-error" role="alert"></p>
 </form></section>
-<dialog id="delete-dialog" aria-label="Delete definition"><h2>Delete definition</h2><p id="delete-details"></p><p>Stop or update external submissions. Deletion does not stop external automation. Deleted identifiers remain permanently reserved.</p><p id="delete-error" role="alert"></p><button id="delete-confirm">Confirm deletion</button><button id="delete-cancel">Cancel</button></dialog>
+<dialog id="delete-dialog" aria-label="Delete definition"><h2>Delete definition</h2><p id="delete-details"></p><p>Stop or update external submissions. Deletion does not stop external automation. Deleted identifiers remain permanently reserved.</p><label id="delete-typing" hidden>Associated data will be deleted. Type identifier to confirm <input id="delete-identifier" aria-label="Type identifier to confirm"></label><p id="delete-error" role="alert"></p><button id="delete-confirm">Confirm deletion</button><button id="delete-cancel">Cancel</button></dialog>
 <script>
 const dialog = document.querySelector('#delete-dialog');
 const deletionError = document.querySelector('#delete-error');
 const confirmButton = document.querySelector('#delete-confirm');
 let endpoint, preview;
+const typedIdentifier = document.querySelector('#delete-identifier');
+const typing = document.querySelector('#delete-typing');
+typedIdentifier.oninput = () => {
+    confirmButton.disabled = !preview || (preview.evidence_records > 0 && typedIdentifier.value !== preview.identifier);
+};
 document.querySelector('#delete-cancel').onclick = () => dialog.close();
 document.querySelectorAll('[data-delete]').forEach(button => button.onclick = async () => {
     endpoint = button.dataset.delete;
     preview = null;
+    typedIdentifier.value = '';
+    typing.hidden = true;
+    confirmButton.textContent = 'Confirm deletion';
     deletionError.textContent = '';
     document.querySelector('#delete-details').textContent = '';
     confirmButton.disabled = true;
@@ -63,15 +71,20 @@ document.querySelectorAll('[data-delete]').forEach(button => button.onclick = as
         if (!response.ok) { deletionError.textContent = data.detail; return; }
         preview = data;
         document.querySelector('#delete-details').textContent = data.kind + ': ' + data.identifier + '. ' + Object.entries(data.children).map(([kind,count]) => kind + ': ' + count).join(', ');
-        confirmButton.disabled = false;
+        document.querySelector('#delete-details').textContent += '. ' + data.evidence_records + ' accumulated evidence records, not raw events.';
+        typing.hidden = data.evidence_records === 0;
+        confirmButton.textContent = data.evidence_records ? 'Delete definition and data' : 'Confirm deletion';
+        typedIdentifier.oninput();
     } catch { deletionError.textContent = 'Could not reach service. Request a fresh deletion preview.'; }
 });
 confirmButton.onclick = async () => {
     confirmButton.disabled = true;
+    const confirmation = preview;
+    preview = null;
     try {
-        const response = await fetch(endpoint + '/deletion-confirm', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(preview)});
+        const response = await fetch(endpoint + '/deletion-confirm', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(confirmation)});
         if (!response.ok) { deletionError.textContent = (await response.json()).detail; return; }
-        if (preview.kind === 'controls') location.assign('/configuration');
+        if (confirmation.kind === 'controls') location.assign('/configuration');
         else location.reload();
     } catch { deletionError.textContent = 'Check definitions and request a fresh deletion preview.'; }
 };

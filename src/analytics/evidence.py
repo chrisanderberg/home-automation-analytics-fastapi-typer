@@ -35,6 +35,8 @@ def record(url: str, control: str, key: str, observation: Observation) -> None:
     payload = observation.model_dump()
     try:
         with psycopg.connect(url) as connection:
+            if connection.execute('SELECT id FROM controls WHERE id = %s FOR KEY SHARE', (control,)).fetchone() is None:
+                raise HTTPException(404, 'Unknown control or evaluation definition')
             inserted = connection.execute(
                 'INSERT INTO submissions (control_id, key, payload) VALUES (%s, %s, %s) '
                 'ON CONFLICT DO NOTHING RETURNING key', (control, key, Jsonb(payload))).fetchone()
