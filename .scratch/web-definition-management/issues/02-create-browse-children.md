@@ -31,3 +31,13 @@ Parent specification: Web definition management. Use its agreed domain boundarie
 - Local review of baseline `1bde1e3` through `ebbfae5`: Standards, 0 remaining findings; Spec, 0 remaining findings. Checked selected-control scoping, escaped metadata, API reuse, validation feedback and ticket boundaries.
 - CodeRabbit was not requested and was not run. Limitations: browser coverage uses Chromium; clipboard denial fallback is not automated. Restart coverage recreates the application against the same database, not the PostgreSQL process. One existing Starlette TestClient deprecation warning remains.
 - Latest integration tip merged before handoff, already up to date. No later-ticket functionality or PR included. Next action: integrate this branch into the integration branch.
+
+### Review fixes, 2026-12-02
+
+Implementation commit `2c6cbf0` addresses the accepted CodeRabbit findings affecting these shared forms, creation locks, metadata preservation, and deletion workflows. Acceptance checkboxes remain satisfied; no product scope was removed. See [review dispositions](../coderabbit-findings.md) for each finding and verification limits.
+
+Local Standards/Spec inspection found no remaining identified defects. CodeRabbit actually completed with ten findings on the earlier implementation; all ten were accepted and addressed. No CodeRabbit rerun was performed. The recorded TDD limitation applies: several fixes were implemented after inspection before their regression tests were added.
+
+Latest integration branch merged before handoff, already up to date at `30fad04`. Preserve the implementation worktree for integration. Next action: merge the review-fix branch into the integration branch.
+
+Verification on the final implementation: `TEST_DATABASE_URL=<local-test-service> uv run pytest -q` passed 224 tests in 189.90 seconds, with Starlette deprecation and Pydantic alias warnings. Focused deletion/configuration run passed 28 tests before the final stale-response case; seed/cleanup run passed 20 tests after the lock-order correction. Final full suite includes all four new browser regressions. `uv run mypy src/analytics` passed all 19 source files; `git diff --check` passed. Initial focused failures exposed a changed button label and missing JavaScript explanation, both corrected and verified. No known acceptance blocker remains; dedicated cross-control contention and query-cost measurements remain untested.
