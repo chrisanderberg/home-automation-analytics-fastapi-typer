@@ -17,7 +17,7 @@ def test_create_and_browse_control(live_service: str) -> None:
         page.get_by_role('button', name='Create control').click()
         expect(page.get_by_role('heading', name='room', exact=True)).to_be_visible()
         page.reload()
-        expect(page.get_by_text('Lighting comparison', exact=True)).to_be_visible()
+        expect(page.get_by_role('definition').filter(has_text='Lighting comparison')).to_be_visible()
         with httpx.Client(base_url=live_service) as client:
             assert client.get('/controls').json() == [
                 {'id': 'room', 'name': 'Living room', 'description': 'Lighting comparison'}]
@@ -92,7 +92,7 @@ def test_create_and_browse_children(live_service: str) -> None:
             expect(section.get_by_role('status')).to_have_text('Identifier copied.')
             assert page.evaluate('navigator.clipboard.readText()') == 'shared'
             page.reload()
-            expect(section.get_by_text('No evidence needed')).to_be_visible()
+            expect(section.get_by_role('definition').filter(has_text='No evidence needed')).to_be_visible()
         page.get_by_role('link', name='Reports', exact=True).click()
         expect(page.get_by_label('Control', exact=True)).to_have_value('room')
         browser.close()
@@ -115,14 +115,85 @@ def test_child_validation_and_missing_control(live_service: str) -> None:
         expect(section.get_by_text('shared', exact=True)).to_be_visible()
         identifier.fill('shared')
         section.get_by_role('button', name='Create model', exact=True).click()
-        expect(section.get_by_role('alert')).to_contain_text('Choose a different identifier')
+        expect(section.locator('form[data-endpoint]').get_by_role('alert')).to_contain_text('Choose a different identifier')
         with httpx.Client(base_url=live_service) as client:
             assert client.delete('/controls/room/models/shared').status_code == 204
             assert client.delete('/controls/room').status_code == 204
         identifier.fill('new')
         section.get_by_role('button', name='Create model', exact=True).click()
-        expect(section.get_by_role('alert')).to_contain_text('Control no longer exists')
+        expect(section.locator('form[data-endpoint]').get_by_role('alert')).to_contain_text('Control no longer exists')
         page.reload()
         expect(page.get_by_text('Unknown control. Select a listed control.')).to_be_visible()
         expect(page.locator('#models')).to_have_count(0)
         browser.close()
+
+
+def test_edit_and_clear_metadata(live_service: str) -> None:
+    with httpx.Client(base_url=live_service) as client:
+        client.post('/controls', json={'id': 'room'})
+        for kind in ('models', 'conditions', 'variants'):
+            client.post(f'/controls/room/{kind}', json={'id': 'one'})
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        page = browser.new_page()
+        page.goto(live_service + '/configuration?control=room')
+        for key, path in [('control', '/controls/room')] + [
+            (kind + '-one', f'/controls/room/{kind}/one')
+            for kind in ('models', 'conditions', 'variants')
+        ]:
+            form = page.locator('#edit-' + key)
+            expect(form.get_by_text('Editing seed-owned metadata can prevent verified scenario cleanup.')).to_be_visible()
+            assert form.locator('[name=id], [name=control_id]').count() == 0
+            for name, description in [('Updated name', 'Updated description'), ('', '')]:
+                form.get_by_label('Edit name', exact=True).fill(name)
+                form.get_by_label('Edit description', exact=True).fill(description)
+                with page.expect_navigation():
+                    form.get_by_role('button', name='Save metadata').click()
+                page.reload()
+                expect(form.get_by_label('Edit name', exact=True)).to_have_value(name)
+                expect(form.get_by_label('Edit description', exact=True)).to_have_value(description)
+                with httpx.Client(base_url=live_service) as client:
+                    assert client.get(path).json() == {
+                        'id': path.rsplit('/', 1)[1], 'name': name or None,
+                        'description': description or None}
+        browser.close()
+
+
+def test_edit_missing_definition_feedback(live_service: str) -> None:
+    with httpx.Client(base_url=live_service) as client:
+        assert client.post('/controls', json={'id': 'room'}).status_code == 201
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            page = browser.new_page()
+            page.goto(live_service + '/configuration?control=room')
+            assert client.delete('/controls/room').status_code == 204
+            form = page.locator('#edit-control')
+            form.get_by_label('Edit name', exact=True).fill('Updated')
+            form.get_by_role('button', name='Save metadata').click()
+            expect(form.get_by_role('alert')).to_have_text(
+                'Definition no longer exists. Refresh configuration and select an existing definition.')
+            expect(form.get_by_label('Edit name', exact=True)).to_have_value('Updated')
+            browser.close()
+
+
+def test_seed_metadata_warning_and_allowed_edit(live_service: str) -> None:
+    with httpx.Client(base_url=live_service) as client:
+        assert client.post('/seeds', json={
+            'scenario': 'example', 'version': 1, 'controls': [{
+                'definition': {'id': 'seed-room'}, 'models': [], 'conditions': [],
+                'variants': [], 'submissions': [],
+            }],
+        }).status_code == 200
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            page = browser.new_page()
+            page.goto(live_service + '/configuration?control=seed-room')
+            form = page.locator('#edit-control')
+            expect(form.get_by_text(
+                'Editing seed-owned metadata can prevent verified scenario cleanup.')).to_be_visible()
+            form.get_by_label('Edit name', exact=True).fill('Changed seed')
+            with page.expect_navigation():
+                form.get_by_role('button', name='Save metadata').click()
+            assert client.get('/controls/seed-room').json()['name'] == 'Changed seed'
+            assert client.delete('/seeds/example/1').status_code == 409
+            browser.close()
