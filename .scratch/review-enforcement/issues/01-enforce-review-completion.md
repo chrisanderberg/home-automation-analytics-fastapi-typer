@@ -12,4 +12,6 @@ Blocked by: None
 
 ## Comments
 
-- 2026-12-03: Nine command tests and targeted mypy passed. Shared skill updates are local environment changes outside this repository; portable runner and hook templates are bundled with the shared code-review skill. Final local review and actual CodeRabbit completion evidence are recorded outside tracked content so final review does not invalidate itself. Implementation is not handed off as complete until that evidence check passes.
+- 2026-12-03: Ten command tests and targeted mypy passed. Shared skill updates are local environment changes outside this repository; portable runner and hook templates are bundled with the shared code-review skill. Final local review and actual CodeRabbit completion evidence are recorded outside tracked content so final review does not invalidate itself. Implementation is not handed off as complete until that evidence check passes.
+
+- 2026-12-03: Local Standards and Spec reviews each identified the same medium-severity default-hook preservation issue. Installer now refuses to displace executable default hooks; the command regression passes. Targeted mypy passes. Mandatory CodeRabbit stage follows on the committed change; final receipt remains outside tracked files.

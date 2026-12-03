@@ -101,3 +101,14 @@ def test_existing_hook_configuration_is_preserved(repository: Path) -> None:
     git(repository, 'config', 'core.hooksPath', 'existing-hooks')
     assert gate(repository, 'install-hook').returncode == 1
     assert git(repository, 'config', '--get', 'core.hooksPath') == 'existing-hooks'
+
+
+def test_active_default_hooks_are_preserved(repository: Path) -> None:
+    hook = repository / '.git/hooks/pre-commit'
+    hook.write_text('#!/bin/sh\nexit 0\n')
+    hook.chmod(0o755)
+    assert gate(repository, 'install-hook').returncode == 1
+    result = subprocess.run(['git', 'config', '--get', 'core.hooksPath'], cwd=repository,
+                            capture_output=True, text=True)
+    assert result.returncode == 1
+    assert hook.exists()

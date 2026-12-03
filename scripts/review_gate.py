@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -54,6 +55,11 @@ def main() -> int:
             existing = subprocess.run(['git', 'config', '--get', 'core.hooksPath'], capture_output=True, text=True)
             if existing.stdout.strip() not in ('', '.githooks'):
                 raise ValueError('An existing hooksPath is configured; integrate the guard into it explicitly.')
+            if not existing.stdout.strip():
+                hooks = Path(git('rev-parse', '--git-path', 'hooks'))
+                if hooks.is_dir() and any(path.is_file() and not path.name.endswith('.sample')
+                                          and os.access(path, os.X_OK) for path in hooks.iterdir()):
+                    raise ValueError('Active default hooks exist; integrate the review guard explicitly.')
             if not Path('.githooks/pre-push').is_file():
                 raise ValueError('Missing repository pre-push hook.')
             subprocess.run(['git', 'config', 'core.hooksPath', '.githooks'], check=True)
