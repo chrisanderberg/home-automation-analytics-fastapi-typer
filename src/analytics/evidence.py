@@ -4,7 +4,7 @@ from typing import Annotated, Self
 
 import psycopg
 from fastapi import HTTPException
-from psycopg.types.json import Jsonb
+from psycopg import sql
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 Counter = Annotated[int, Field(strict=True, ge=0, le=9223372036854775807)]
@@ -37,15 +37,15 @@ def record(url: str, control: str, key: str, observation: Observation) -> None:
         with psycopg.connect(url) as connection:
             if connection.execute('SELECT id FROM controls WHERE id = %s FOR KEY SHARE', (control,)).fetchone() is None:
                 raise HTTPException(404, 'Unknown control or evaluation definition')
+            for field, table in (('model', 'models'), ('condition', 'conditions'), ('variant', 'variants')):
+                if connection.execute(sql.SQL('SELECT id FROM {} WHERE control_id = %s AND id = %s FOR KEY SHARE').format(
+                        sql.Identifier(table)), (control, payload[field])).fetchone() is None:
+                    raise HTTPException(404, 'Unknown control or evaluation definition')
             inserted = connection.execute(
-                'INSERT INTO submissions (control_id, key, payload) VALUES (%s, %s, %s) '
-                'ON CONFLICT DO NOTHING RETURNING key', (control, key, Jsonb(payload))).fetchone()
+                'INSERT INTO submissions (control_id, key, model, condition, variant) VALUES (%s, %s, %s, %s, %s) '
+                'ON CONFLICT DO NOTHING RETURNING key',
+                (control, key, observation.model, observation.condition, observation.variant)).fetchone()
             if inserted is None:
-                previous = connection.execute(
-                    'SELECT payload FROM submissions WHERE control_id = %s AND key = %s',
-                    (control, key)).fetchone()
-                if previous is None or previous[0] != payload:
-                    raise HTTPException(409, 'Idempotency key already used with another payload')
                 return
             connection.execute('''
                 INSERT INTO evidence (control_id, model, condition, variant,

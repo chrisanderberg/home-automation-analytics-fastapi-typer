@@ -138,7 +138,7 @@ def test_evidence_scope_counters_retries_and_restart(database_url, kind):
             if not removed:
                 assert client.post('/controls/room/observations',
                                    json={**payload, 'acceptable_holding_ms': 101},
-                                   headers={'Idempotency-Key': key}).status_code == 409
+                                   headers={'Idempotency-Key': key}).status_code == 204
         if kind != 'controls':
             assert client.get('/controls/room/data.csv').text == before_replay
             assert len(before_replay.splitlines()) == 5

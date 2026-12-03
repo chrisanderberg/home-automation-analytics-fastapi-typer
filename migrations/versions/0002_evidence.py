@@ -1,7 +1,6 @@
 """Persist cumulative evidence and successful submission keys."""
 from alembic import op
 import sqlalchemy as sa
-from sqlalchemy.dialects.postgresql import JSONB
 
 revision = '0002'
 down_revision = '0001'
@@ -24,7 +23,7 @@ def upgrade() -> None:
     op.create_table('submissions',
         sa.Column('control_id', sa.Text(), sa.ForeignKey('controls.id'), primary_key=True),
         sa.Column('key', sa.Text(), primary_key=True),
-        sa.Column('payload', JSONB(), nullable=False))
+        *[sa.Column(field, sa.Text(), nullable=False) for field in ('model', 'condition', 'variant')])
 
 
 def downgrade() -> None:

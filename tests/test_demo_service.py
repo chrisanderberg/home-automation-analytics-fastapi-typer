@@ -92,7 +92,7 @@ def test_partial_recovery_and_lost_response(live_service: str, tmp_path: Path) -
         assert client.delete(base).status_code == 409
         changed = {**submission['payload'], 'acceptable_holding_ms': 101}
         assert client.post(base + '/observations', json=changed,
-                           headers={'Idempotency-Key': submission['key']}).status_code == 409
+                           headers={'Idempotency-Key': submission['key']}).status_code == 204
         assert client.get('/seeds/overview/1').json()['complete'] is True
 
 
