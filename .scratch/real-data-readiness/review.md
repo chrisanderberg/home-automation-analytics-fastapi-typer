@@ -42,7 +42,7 @@ Spec: three findings, now addressed in f245f92. Major: repeated pre-upgrade back
 
 ## Validation gaps
 
-Full suite reported 229 passed and one connection-refused failure in test_clean_partial_registration, whose isolated rerun passed. Full mypy reports 18 test typing errors; source checks pass. Final fixes should establish a green combined run and fix test typing without suppression. Host timer activation and firewall enforcement remain deployment-host checks, not completed verification.
+The earlier connection-refused failure was reproduced and fixed by waiting for the test server to listen. All 18 test typing errors were corrected without suppressions. Final verification passed 230 tests and full mypy across 52 files. Host timer activation and firewall enforcement remain deployment-host checks, not completed verification.
 
 
 ## 2026-12-03 fix dispositions
