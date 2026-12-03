@@ -3,6 +3,7 @@ from pathlib import Path
 from typing import Literal
 import socket
 import threading
+import time
 
 import httpx
 import pytest
@@ -20,6 +21,11 @@ def live_service(database_url: str) -> Iterator[str]:
         thread = threading.Thread(target=server.run, kwargs={'sockets': [sock]})
         thread.start()
         try:
+            deadline = time.monotonic() + 10
+            while not server.started:
+                if not thread.is_alive() or time.monotonic() >= deadline:
+                    raise RuntimeError('Test HTTP server did not start')
+                time.sleep(0.01)
             yield f'http://127.0.0.1:{sock.getsockname()[1]}'
         finally:
             server.should_exit = True

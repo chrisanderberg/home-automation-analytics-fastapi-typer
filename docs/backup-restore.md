@@ -100,3 +100,8 @@ is unavailable. No payloads or request histories are added.
 Run `uv run pytest tests/test_scheduled_backup.py -q` for disposable Compose
 checks. The command's `--at` clock is only for controlled disposable tests;
 omit it in operator use.
+
+A pending pre-upgrade backup blocks another pre-upgrade attempt until
+verification releases it. After a failed upgrade, recover using that protected
+artifact before verifying. Manual backups use the same serialized status
+accounting as scheduled backups; failures preserve the last successful time.

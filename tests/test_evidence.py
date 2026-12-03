@@ -1,3 +1,4 @@
+import httpx
 import csv
 import io
 from concurrent.futures import ThreadPoolExecutor
@@ -10,7 +11,7 @@ FIELDS = ['acceptable_holding_ms', 'unacceptable_holding_ms',
           'acceptable_to_unacceptable_transitions', 'unacceptable_to_acceptable_transitions']
 
 
-def setup(client: TestClient, control: str = 'room') -> None:
+def setup(client: httpx.Client, control: str = 'room') -> None:
     assert client.post('/controls', json={'id': control}).status_code == 201
     for kind in ('models', 'conditions', 'variants'):
         assert client.post(f'/controls/{control}/{kind}', json={'id': 'one'}).status_code == 201
@@ -20,12 +21,12 @@ def payload(values: tuple[int, int, int, int]) -> dict[str, object]:
     return dict(model='one', condition='one', variant='one', **dict(zip(FIELDS, values)))
 
 
-def submit(client: TestClient, key: str, values: tuple[int, int, int, int], control: str = 'room') -> int:
+def submit(client: httpx.Client, key: str, values: tuple[int, int, int, int], control: str = 'room') -> int:
     return int(client.post(f'/controls/{control}/observations', json=payload(values),
                        headers={'Idempotency-Key': key}).status_code)
 
 
-def rows(client: TestClient, control: str = 'room') -> list[dict[str, str]]:
+def rows(client: httpx.Client, control: str = 'room') -> list[dict[str, str]]:
     response = client.get(f'/controls/{control}/data.csv')
     assert response.status_code == 200
     return list(csv.DictReader(io.StringIO(response.text)))

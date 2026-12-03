@@ -1,3 +1,4 @@
+import httpx
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 
@@ -6,13 +7,13 @@ from fastapi.testclient import TestClient
 from analytics.app import create_app
 
 
-def configure(client: TestClient) -> None:
+def configure(client: httpx.Client) -> None:
     assert client.post('/controls', json={'id': 'room', 'description': 'Original'}).status_code == 201
     for kind in ('models', 'conditions', 'variants'):
         assert client.post(f'/controls/room/{kind}', json={'id': 'one', 'description': 'Original'}).status_code == 201
 
 
-def observe(client: TestClient, model: str = 'one', variant: str = 'one') -> int:
+def observe(client: httpx.Client, model: str = 'one', variant: str = 'one') -> int:
     return int(client.post('/controls/room/observations', headers={'Idempotency-Key': model + variant}, json={
         'model': model, 'condition': 'one', 'variant': variant,
         'acceptable_holding_ms': 100, 'unacceptable_holding_ms': 20,

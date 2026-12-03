@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+from database_backup import create_backup
 
 
 def query(statement: str) -> str:
@@ -15,11 +16,11 @@ def query(statement: str) -> str:
                            '-c', statement], check=True, capture_output=True, text=True).stdout.strip()
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('operation', choices=['daily', 'pre-upgrade', 'verify-upgrade'])
+    parser.add_argument('operation', choices=['daily', 'pre-upgrade', 'verify-upgrade', 'manual'])
     parser.add_argument('--at', help='Controlled UTC clock for disposable deployment checks only')
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     now = datetime.fromisoformat(args.at) if args.at else datetime.now(timezone.utc)
     if now.tzinfo is None:
         parser.error('--at requires a timezone')
@@ -27,6 +28,7 @@ def main() -> int:
     # Serialize the timer and manual operation even when the destination is unavailable.
     with Path('.backup-operation.lock').open('w') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
+        unpublished: Path | None = None
         try:
             state = json.loads(query('SELECT row_to_json(backup_status) FROM backup_status'))
             if args.operation == 'verify-upgrade':
@@ -35,22 +37,25 @@ def main() -> int:
                     old.unlink()
                 query('UPDATE backup_status SET protected = NULL')
                 return 0
+            if args.operation == 'pre-upgrade' and state['protected']:
+                raise ValueError('Verify the pending upgrade before replacing its recovery point')
             directory = Path(os.environ['HAA_BACKUP_DIRECTORY']).resolve(strict=True)
             if not directory.is_dir() or not os.access(directory, os.R_OK | os.W_OK | os.X_OK):
                 raise OSError('Backup directory unavailable')
             if args.operation == 'daily' and state['daily_date'] and state['daily_date'] >= now.date().isoformat():
                 return 0
-            result = subprocess.run([sys.executable, str(Path(__file__).with_name('database_backup.py')), 'backup'],
-                                    check=True, capture_output=True, text=True)
-            artifact = Path(result.stdout.strip())
+            artifact = create_backup(directory)
+            unpublished = artifact
             destination = directory / (args.operation + '-' + now.strftime('%Y%m%dT%H%M%S%f') + '.dump')
             artifact.rename(destination)
+            unpublished = destination
             assignments = f"last_success='{now.isoformat()}', failed=false"
             if args.operation == 'daily':
                 assignments += f", daily_date='{now.date().isoformat()}'"
-            else:
+            elif args.operation == 'pre-upgrade':
                 assignments += f", protected='{destination.name}'"
             query('UPDATE backup_status SET ' + assignments)
+            unpublished = None
             # Only completed artifacts bearing this scheduler's names participate.
             protected = destination.name if args.operation == 'pre-upgrade' else state['protected']
             for old in sorted(directory.glob('daily-*.dump'), reverse=True)[7:]:
@@ -61,6 +66,8 @@ def main() -> int:
             print(destination)
             return 0
         except (OSError, KeyError, ValueError, subprocess.SubprocessError):
+            if unpublished is not None:
+                unpublished.unlink(missing_ok=True)
             try:
                 query('UPDATE backup_status SET failed=true')
             except subprocess.SubprocessError:

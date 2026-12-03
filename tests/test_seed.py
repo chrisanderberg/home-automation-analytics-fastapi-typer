@@ -5,7 +5,7 @@ from analytics.app import create_app
 
 
 def test_registration_creates_controls_atomically(database_url: str) -> None:
-    manifest = {'scenario': 'example', 'version': 1, 'controls': [
+    manifest: dict[str, Any] = {'scenario': 'example', 'version': 1, 'controls': [
         {'definition': {'id': 'first'}, 'models': [], 'conditions': [], 'variants': [], 'submissions': []},
         {'definition': {'id': 'second'}, 'models': [], 'conditions': [], 'variants': [], 'submissions': []},
     ]}

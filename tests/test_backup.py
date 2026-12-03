@@ -17,13 +17,18 @@ def test_backup_restore(tmp_path: Path) -> None:
         return compose('exec', '-T', 'db', 'psql', '-U', 'analytics', '-d', 'analytics', '-Atc', statement).stdout
     try:
         compose('up', '-d', '--wait', 'db')
+        sql('CREATE TABLE backup_status (last_success timestamptz, failed boolean, daily_date date, protected text); INSERT INTO backup_status VALUES (NULL, false, NULL, NULL)')
         sql('CREATE TABLE recovery_probe (value integer); INSERT INTO recovery_probe VALUES (42)')
         result = command('backup')
         assert result.returncode == 0, result.stderr
         artifact = Path(result.stdout.decode().strip())
         assert artifact.is_file()
         assert command('restore', artifact.name).returncode != 0  # Never overwrite an existing deployment.
-        sql('DROP TABLE recovery_probe')
+        sql('DROP TABLE recovery_probe, backup_status')
+        for create, drop in [("CREATE FUNCTION public.probe() RETURNS int LANGUAGE sql AS 'SELECT 1'", 'DROP FUNCTION public.probe()'), ("CREATE TYPE public.probe AS ENUM ('x')", 'DROP TYPE public.probe'), ('CREATE SCHEMA pgextra', 'DROP SCHEMA pgextra')]:
+            sql(create)
+            assert command('restore', artifact.name).returncode != 0
+            sql(drop)
         assert command('restore', artifact.name).returncode == 0
         assert sql('SELECT value FROM recovery_probe').strip() == b'42'
         before = artifact.read_bytes()

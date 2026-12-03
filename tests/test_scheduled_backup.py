@@ -34,6 +34,9 @@ def test_daily_schedule(tmp_path: Path) -> None:
         assert 'Backup overdue' in httpx.get(url).text
         assert command('pre-upgrade', '--at', '2020-01-01T01:00:00+00:00').returncode == 0
         protected = next(tmp_path.glob('pre-upgrade-*.dump'))
+        original = protected.read_bytes()
+        assert command('pre-upgrade', '--at', '2020-01-01T02:00:00+00:00').returncode != 0
+        assert protected.read_bytes() == original
         for day in range(2, 10):
             assert command('daily', '--at', f'2020-01-{day:02}T00:00:00+00:00').returncode == 0
         assert len(list(tmp_path.glob('daily-*.dump'))) == 7
@@ -52,10 +55,18 @@ def test_daily_schedule(tmp_path: Path) -> None:
         assert not protected.exists()
         for age, overdue in ((26 * 60 + 1, True), (26 * 60 - 1, False)):
             at = (datetime.now(timezone.utc) - timedelta(minutes=age)).isoformat()
+            assert command('verify-upgrade').returncode == 0
             assert command('pre-upgrade', '--at', at).returncode == 0
             page = httpx.get(url).text
             assert ('Backup overdue' in page) is overdue
             assert 'Backup failed' not in page
+        result = subprocess.run([sys.executable, 'scripts/database_backup.py', 'backup'], env=env, capture_output=True, text=True)
+        assert result.returncode == 0
+        assert 'Backup overdue' not in httpx.get(url).text
+        env['HAA_BACKUP_DIRECTORY'] = str(tmp_path / 'missing')
+        result = subprocess.run([sys.executable, 'scripts/database_backup.py', 'backup'], env=env, capture_output=True, text=True)
+        assert result.returncode != 0
+        assert 'Backup failed' in httpx.get(url).text
         assert not list(tmp_path.glob('.incomplete-*'))
         env['HAA_BACKUP_DIRECTORY'] = str(tmp_path / 'missing')
         assert command('daily', '--at', '2020-01-09T12:00:00+00:00').returncode == 1

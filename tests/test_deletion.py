@@ -4,7 +4,7 @@ from fastapi.testclient import TestClient
 from analytics.app import create_app
 
 
-def test_confirmation_and_reservations(database_url):
+def test_confirmation_and_reservations(database_url: str) -> None:
     with TestClient(create_app(database_url)) as client:
         client.post('/controls', json={'id': 'room'})
         path = '/controls/room'
@@ -22,7 +22,7 @@ def test_confirmation_and_reservations(database_url):
         assert 'reserved' in response.text
 
 
-def test_scopes_and_evidence_invalidate_confirmation(database_url):
+def test_scopes_and_evidence_invalidate_confirmation(database_url: str) -> None:
     from test_maintenance import configure, observe, PATHS
     with TestClient(create_app(database_url)) as client:
         configure(client)
@@ -44,7 +44,7 @@ def test_scopes_and_evidence_invalidate_confirmation(database_url):
         assert client.post('/controls/other/models', json={'id': 'spare'}).status_code == 201
 
 
-def test_seed_cannot_reclaim_deleted_control(database_url):
+def test_seed_cannot_reclaim_deleted_control(database_url: str) -> None:
     with TestClient(create_app(database_url)) as client:
         client.post('/controls', json={'id': 'retired'})
         assert client.delete('/controls/retired').status_code == 204
@@ -56,7 +56,7 @@ def test_seed_cannot_reclaim_deleted_control(database_url):
         assert client.get('/seeds/example/1').status_code == 404
 
 
-def test_upgrade_preserves_evidence_retry_and_seed_ownership(database_url):
+def test_upgrade_preserves_evidence_retry_and_seed_ownership(database_url: str) -> None:
     from alembic import command
     from alembic.config import Config
     from test_maintenance import configure, observe
@@ -80,7 +80,7 @@ def test_upgrade_preserves_evidence_retry_and_seed_ownership(database_url):
         assert client.post('/seeds', json=manifest).status_code == 200
 
 
-def test_explicit_evidence_deletion(database_url):
+def test_explicit_evidence_deletion(database_url: str) -> None:
     from test_maintenance import configure, observe
     with TestClient(create_app(database_url)) as client:
         configure(client)
@@ -97,7 +97,7 @@ def test_explicit_evidence_deletion(database_url):
 
 
 @pytest.mark.parametrize('kind', ['controls', 'models', 'conditions', 'variants'])
-def test_evidence_scope_counters_retries_and_restart(database_url, kind):
+def test_evidence_scope_counters_retries_and_restart(database_url: str, kind: str) -> None:
     from test_maintenance import configure
     with TestClient(create_app(database_url)) as client:
         configure(client)
@@ -132,7 +132,7 @@ def test_evidence_scope_counters_retries_and_restart(database_url, kind):
         before_replay = client.get('/controls/room/data.csv').text if kind != 'controls' else None
         field = {'models': 'model', 'conditions': 'condition', 'variants': 'variant'}.get(kind)
         for key, payload in payloads:
-            removed = kind == 'controls' or payload[field] == 'one'
+            removed = kind == 'controls' or (field is not None and payload[field] == 'one')
             assert client.post('/controls/room/observations', json=payload,
                                headers={'Idempotency-Key': key}).status_code == (404 if removed else 204)
             if not removed:
@@ -147,7 +147,7 @@ def test_evidence_scope_counters_retries_and_restart(database_url, kind):
 
 
 @pytest.mark.parametrize('kind', ['controls', 'models', 'conditions', 'variants'])
-def test_counter_submission_racing_confirm(database_url, kind):
+def test_counter_submission_racing_confirm(database_url: str, kind: str) -> None:
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier
     from test_maintenance import configure, observe
@@ -159,17 +159,17 @@ def test_counter_submission_racing_confirm(database_url, kind):
         assert preview['evidence_records'] == 1
         barrier = Barrier(2)
 
-        def submit():
+        def submit() -> int:
             barrier.wait(timeout=10)
-            return client.post('/controls/room/observations', headers={'Idempotency-Key': 'new'}, json={
+            return int(client.post('/controls/room/observations', headers={'Idempotency-Key': 'new'}, json={
                 'model': 'one', 'condition': 'one', 'variant': 'one',
                 'acceptable_holding_ms': 1, 'unacceptable_holding_ms': 0,
                 'acceptable_to_unacceptable_transitions': 0,
-                'unacceptable_to_acceptable_transitions': 0}).status_code
+                'unacceptable_to_acceptable_transitions': 0}).status_code)
 
-        def delete():
+        def delete() -> int:
             barrier.wait(timeout=10)
-            return client.post(path + '/deletion-confirm', json=preview).status_code
+            return int(client.post(path + '/deletion-confirm', json=preview).status_code)
 
         with ThreadPoolExecutor(max_workers=2) as pool:
             submission, deletion = pool.submit(submit), pool.submit(delete)
@@ -183,7 +183,7 @@ def test_counter_submission_racing_confirm(database_url, kind):
             assert observe(client) == 404
 
 
-def test_explicit_confirmation_cannot_bypass_seed_ownership(database_url):
+def test_explicit_confirmation_cannot_bypass_seed_ownership(database_url: str) -> None:
     with TestClient(create_app(database_url)) as client:
         manifest = {'scenario': 'example', 'version': 1, 'controls': [{
             'definition': {'id': 'seeded'},
