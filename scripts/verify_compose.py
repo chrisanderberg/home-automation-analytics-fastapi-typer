@@ -1,5 +1,4 @@
 """Verify a disposable Compose deployment using .env.example, then remove its data."""
-import httpx
 import os
 import re
 
