@@ -1,0 +1,63 @@
+"""Exercise the operator scheduling command against disposable PostgreSQL."""
+from datetime import datetime, timezone, timedelta
+import os
+from pathlib import Path
+import subprocess
+import sys
+from uuid import uuid4
+
+
+def test_daily_schedule(tmp_path: Path) -> None:
+    import socket
+    import httpx
+    with socket.socket() as sock:
+        sock.bind(('127.0.0.1', 0))
+        port = str(sock.getsockname()[1])
+    env = dict(os.environ, COMPOSE_PROJECT_NAME='schedule-' + uuid4().hex,
+               POSTGRES_PASSWORD='disposable', HAA_PORT=port, HAA_BACKUP_DIRECTORY=str(tmp_path))
+    def compose(*args: str) -> None:
+        subprocess.run(['docker', 'compose', *args], env=env, check=True, capture_output=True)
+    def command(*args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run([sys.executable, 'scripts/scheduled_backup.py', *args],
+                              env=env, capture_output=True, text=True)
+    try:
+        compose('up', '-d', '--build', '--wait')
+        url = 'http://127.0.0.1:' + port + '/backup-status'
+        assert 'No successful backup yet' in httpx.get(url).text
+        result = command('daily', '--at', '2020-01-01T00:00:00+00:00')
+        assert result.returncode == 0, result.stderr
+        assert len(list(tmp_path.glob('daily-*.dump'))) == 1
+        assert command('daily', '--at', '2020-01-01T00:00:00+00:00').returncode == 0
+        assert len(list(tmp_path.glob('daily-*.dump'))) == 1
+
+        assert '2020-01-01T00:00:00+00:00' in httpx.get(url).text
+        assert 'Backup overdue' in httpx.get(url).text
+        assert command('pre-upgrade', '--at', '2020-01-01T01:00:00+00:00').returncode == 0
+        protected = next(tmp_path.glob('pre-upgrade-*.dump'))
+        for day in range(2, 10):
+            assert command('daily', '--at', f'2020-01-{day:02}T00:00:00+00:00').returncode == 0
+        assert len(list(tmp_path.glob('daily-*.dump'))) == 7
+        assert protected.exists()
+        env['HAA_BACKUP_DIRECTORY'] = str(tmp_path / 'missing')
+        assert command('pre-upgrade').returncode == 1
+        page = httpx.get(url).text
+        assert 'Backup failed' in page
+        assert '2020-01-09T00:00:00+00:00' in page
+        assert protected.exists()
+        compose('restart', 'db', 'api')
+        compose('up', '-d', '--wait')
+        assert 'Backup failed' in httpx.get(url).text
+        env['HAA_BACKUP_DIRECTORY'] = str(tmp_path)
+        assert command('verify-upgrade').returncode == 0
+        assert not protected.exists()
+        for age, overdue in ((26 * 60 + 1, True), (26 * 60 - 1, False)):
+            at = (datetime.now(timezone.utc) - timedelta(minutes=age)).isoformat()
+            assert command('pre-upgrade', '--at', at).returncode == 0
+            page = httpx.get(url).text
+            assert ('Backup overdue' in page) is overdue
+            assert 'Backup failed' not in page
+        assert not list(tmp_path.glob('.incomplete-*'))
+        env['HAA_BACKUP_DIRECTORY'] = str(tmp_path / 'missing')
+        assert command('daily', '--at', '2020-01-09T12:00:00+00:00').returncode == 1
+    finally:
+        compose('down', '-v')

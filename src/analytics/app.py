@@ -5,6 +5,8 @@ from analytics.evidence import Observation, export, record, ingestion_status
 from analytics.maintenance import MetadataUpdate, delete_definition, update_metadata
 
 import psycopg
+from fastapi.responses import HTMLResponse
+from datetime import datetime, timezone, timedelta
 from fastapi import APIRouter, FastAPI, Header, HTTPException, Response
 from psycopg import sql
 from psycopg.rows import dict_row
@@ -15,6 +17,21 @@ def create_app(database_url: str | None = None) -> FastAPI:
     url = database_url or os.environ['DATABASE_URL']
     app = FastAPI(title='Model performance analytics')
     app.add_middleware(SafeDiagnostics)
+
+    @app.get('/backup-status', response_class=HTMLResponse)
+    def backup_status() -> str:
+        with psycopg.connect(url, row_factory=dict_row) as connection:
+            state = connection.execute('SELECT * FROM backup_status').fetchone()
+        assert state is not None
+        last = state['last_success']
+        message = ('Latest successful backup: ' + last.isoformat()
+                   if last else 'No successful backup yet')
+        message = '<p>' + message + '</p>'
+        if state['failed']:
+            message += '<p role="alert">Backup failed. Check database and configured directory availability.</p>'
+        if datetime.now(timezone.utc) - (last or state['created_at']) > timedelta(hours=26):
+            message += '<p role="alert">Backup overdue: more than 26 hours without success.</p>'
+        return '<!doctype html><html lang="en"><title>Backup status</title><h1>Backup status</h1>' + message + '<a href="/configuration">Configuration</a></html>'
 
     def definitions(table: str, control: str | None = None,
                     identifier: str | None = None,

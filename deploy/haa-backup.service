@@ -1,0 +1,10 @@
+[Unit]
+Description=Analytics daily database backup
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/haa
+EnvironmentFile=/opt/haa/.env
+ExecStart=/usr/bin/python3 /opt/haa/scripts/scheduled_backup.py daily

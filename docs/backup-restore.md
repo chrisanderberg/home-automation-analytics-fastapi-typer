@@ -41,5 +41,56 @@ reserved identities before directing collectors to the recovered deployment.
 Then submit a new aggregate increment and check the export again.
 
 Run the disposable command test with `uv run pytest tests/test_backup.py -q`.
-It creates and removes its own Compose project and volume. Scheduling, retention,
-and the backup-status display are covered by a separate implementation ticket.
+It creates and removes its own Compose project and volume.
+
+## Daily schedule and upgrades
+
+Install the supplied systemd timer on the Compose host. Python 3 and Docker
+Compose must be available to its service account. Edit the service's
+WorkingDirectory, EnvironmentFile and ExecStart paths to the checkout location.
+Put HAA_BACKUP_DIRECTORY and the running deployment's Compose settings in the
+private environment file. Use an absolute backup-directory path and restrict
+the environment file to the service account.
+
+Copy deploy/haa-backup.service and deploy/haa-backup.timer into
+/etc/systemd/system, then run:
+
+```sh
+sudo systemctl daemon-reload
+sudo systemctl enable --now haa-backup.timer
+sudo systemctl start haa-backup.service
+systemctl list-timers haa-backup.timer
+```
+
+The hourly timer invokes the actual daily command. A successful UTC day is
+skipped; failed days retry on the next invocation. The persistent timer catches
+a missed run after the host starts. Run all operations from the same checkout
+so its lock serializes timer and manual commands. Keep seven completed daily
+artifacts. Manual database_backup.py artifacts are outside this retention policy.
+
+Before changing the running revision:
+
+```sh
+python3 scripts/scheduled_backup.py pre-upgrade
+```
+
+Proceed only if that command succeeds. Its latest completed artifact is protected
+from daily retention. A failed replacement leaves the previous recovery point.
+After verifying deployment health, definitions, reports, collection and nonce
+replay, explicitly release protection and remove pre-upgrade artifacts:
+
+```sh
+python3 scripts/scheduled_backup.py verify-upgrade
+```
+
+The configuration page links to Backup status. It shows the latest successful
+time, failed attempts without erasing that time, and an overdue warning after
+26 hours. With no success it says "No successful backup yet"; after 26 hours
+from initialization it also warns. The fixed-size summary lives in PostgreSQL
+and survives service restarts. It describes recorded attempts, not continuous
+storage monitoring. Check host timer failures in systemd if the database itself
+is unavailable. No payloads or request histories are added.
+
+Run `uv run pytest tests/test_scheduled_backup.py -q` for disposable Compose
+checks. The command's `--at` clock is only for controlled disposable tests;
+omit it in operator use.
