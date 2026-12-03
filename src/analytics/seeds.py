@@ -174,7 +174,7 @@ def seed_router(url: str) -> APIRouter:
 
 
 def validate_state(connection: psycopg.Connection[Any], manifest: Manifest) -> bool:
-    """Check one committed snapshot, including provenance rather than just totals."""
+    """Check one committed snapshot, including nonce scope and expected synthetic totals."""
     complete = True
     for control in manifest.controls:
         identifier = control.definition.id
@@ -197,13 +197,16 @@ def validate_state(connection: psycopg.Connection[Any], manifest: Manifest) -> b
                     conflict(f'{table} definition conflict')
                 complete = complete and actual == expected
         intended = {item.key: item.payload.model_dump() for item in control.submissions}
-        recorded = dict(connection.execute('SELECT key, payload FROM submissions WHERE control_id = %s',
-                                           (identifier,)).fetchall())
-        if any(intended.get(key) != value for key, value in recorded.items()):
-            conflict('unexpected or changed submission; restore the intended scenario before retrying')
-        complete = complete and recorded == intended
+        recorded = {row[0]: tuple(row[1:]) for row in connection.execute(
+            'SELECT key, model, condition, variant FROM submissions WHERE control_id = %s',
+            (identifier,)).fetchall()}
+        if any(key not in intended or scope != tuple(intended[key][field] for field in FIELDS[:3])
+               for key, scope in recorded.items()):
+            conflict('unexpected submission scope; restore the intended scenario before retrying')
+        complete = complete and recorded.keys() == intended.keys()
         totals: dict[tuple[str, ...], list[int]] = {}
-        for payload in recorded.values():
+        for nonce in recorded:
+            payload = intended[nonce]
             key = tuple(payload[field] for field in FIELDS[:3])
             counts = totals.setdefault(key, [0, 0, 0, 0])
             for index, field in enumerate(FIELDS[3:]):

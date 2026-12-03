@@ -49,7 +49,7 @@ def deletion_predicates(control: str, kind: str, identifier: str) -> tuple[str, 
     if kind != 'controls':
         field = {'models': 'model', 'conditions': 'condition', 'variants': 'variant'}[kind]
         evidence_where += ' AND ' + field + ' = %s'
-        retry_where += " AND payload->>'" + field + "' = %s"
+        retry_where += " AND " + field + " = %s"
         args.append(identifier)
     return evidence_where, retry_where, args
 

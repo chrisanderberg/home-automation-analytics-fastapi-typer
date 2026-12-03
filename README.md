@@ -49,10 +49,25 @@ Counters must be JSON integers from 0 through 9223372036854775807, with at least
 one positive increment. Durations-only and transitions-only increments are valid.
 
 Supply a nonempty `Idempotency-Key` header. Keys belong to a control and are
-retained without expiry. Initial submissions and identical replays return 204;
-changed payloads under the same key and accumulated overflow return 409.
+retained without expiry. Initial submissions and valid retries return 204, even when retry contents change.
+Only the first acceptance adds increments. Accumulated overflow returns 409.
+Nonce records retain only the key and definition identifiers, without counters,
+fingerprints, or timestamps. Explicit definition deletion removes matching keys.
 Malformed input returns 422; unknown control-owned dimensions return 404.
 Failed requests leave both counters and successful-key records unchanged.
+
+For example, with control `room` and its model, condition, and variant `one`
+already defined, submit this synthetic increment:
+
+```sh
+curl -i -X POST http://localhost:8000/controls/room/observations \
+  -H 'Content-Type: application/json' -H 'Idempotency-Key: synthetic-1' \
+  -d '{"model":"one","condition":"one","variant":"one","acceptable_holding_ms":1000,"unacceptable_holding_ms":200,"acceptable_to_unacceptable_transitions":1,"unacceptable_to_acceptable_transitions":1}'
+```
+
+Use a new nonce for each new increment, never lifetime totals. Retrying
+`synthetic-1` adds nothing, even with different valid counters. Validation and
+definition existence checks still apply to retries.
 
 GET `/controls/{control}/data.csv` exports a consistent snapshot of observed
 combinations across all variants, sorted by model, condition, and variant.

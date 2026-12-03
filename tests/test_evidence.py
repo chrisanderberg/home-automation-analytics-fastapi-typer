@@ -36,7 +36,7 @@ def test_retry_and_accumulation(database_url: str) -> None:
         setup(client)
         assert submit(client, 'first', (900000, 100000, 9, 1)) == 204
         assert submit(client, 'first', (900000, 100000, 9, 1)) == 204
-        assert submit(client, 'first', (1, 0, 0, 0)) == 409
+        assert submit(client, 'first', (1, 0, 0, 0)) == 204
         assert submit(client, 'second', (100000, 50000, 1, 2)) == 204
         assert rows(client) == [{'model': 'one', 'condition': 'one', 'variant': 'one',
             'acceptable_holding_ms': '1000000', 'unacceptable_holding_ms': '150000',
@@ -157,3 +157,22 @@ def test_identifier_order_is_portable_across_database_locales(database_url: str)
                                headers={'Idempotency-Key': str(index)}).status_code == 204
         assert [row['model'] for row in rows(client)] == ['B', 'a', 'a-', 'a_']
         assert [row['id'] for row in client.get('/controls/room/models').json()] == ['B', 'a', 'a-', 'a_', 'one']
+
+
+def test_nonce_records_retain_only_scope_and_validate_retries(database_url: str) -> None:
+    import psycopg
+
+    with TestClient(create_app(database_url)) as client:
+        setup(client)
+        assert submit(client, 'nonce', (17, 3, 2, 1)) == 204
+        body = payload((2, 0, 0, 0))
+        body['model'] = 'missing'
+        assert client.post('/controls/room/observations', json=body,
+                           headers={'Idempotency-Key': 'nonce'}).status_code == 404
+        with psycopg.connect(database_url) as connection:
+            columns = connection.execute(
+                "SELECT column_name FROM information_schema.columns WHERE table_name = 'submissions'"
+            ).fetchall()
+            assert {row[0] for row in columns} == {'control_id', 'key', 'model', 'condition', 'variant'}
+            assert connection.execute('SELECT * FROM submissions').fetchall() == [
+                ('room', 'nonce', 'one', 'one', 'one')]
