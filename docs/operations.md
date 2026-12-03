@@ -135,3 +135,20 @@ accumulates supplied counters; it cannot reconstruct or correct those decisions.
 
 Rank colors use tied-group midpoint positions within each report population.
 See [manual inspection](manual-testing.md).
+
+## Service logging
+
+The packaged Uvicorn command disables HTTP access logs, including health-check
+requests. The local command in the README uses the same setting. Startup,
+migration, and shutdown diagnostics remain available through Compose logs.
+Unhandled HTTP failures return a generic 500 response. The service reports a
+fixed database-unavailable or application-failure message at most once per
+category per process, without exception text, tracebacks, request paths,
+headers, or submitted values. Check container health and database/schema
+readiness when these messages appear. Restarting the process resets these
+bounded warnings; logs are not a request history or a failure counter.
+
+Do not enable access logging or add payload logging in a proxy or collector.
+Run `uv run python scripts/verify_compose.py` to check synthetic accepted and
+rejected requests, payload-free output, health checks, and outage diagnostics
+against a disposable packaged deployment.

@@ -10,4 +10,4 @@ RUN useradd --uid 10001 --create-home analytics
 USER analytics
 ENV PATH="/app/.venv/bin:$PATH"
 EXPOSE 8000
-CMD ["sh", "-c", "alembic upgrade head && exec uvicorn analytics.app:create_app --factory --host 0.0.0.0 --port 8000"]
+CMD ["sh", "-c", "alembic upgrade head && exec uvicorn analytics.app:create_app --factory --host 0.0.0.0 --port 8000 --no-access-log"]

@@ -11,7 +11,7 @@ Requires Python 3.12+, uv, and PostgreSQL.
 uv sync --locked
 export DATABASE_URL=postgresql://USER:PASSWORD@localhost/analytics
 uv run alembic upgrade head
-uv run uvicorn analytics.app:create_app --factory
+uv run uvicorn analytics.app:create_app --factory --no-access-log
 ```
 
 Create the database before applying migrations. Configuration comes from
