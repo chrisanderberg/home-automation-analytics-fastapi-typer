@@ -82,3 +82,22 @@ Prepared base was 72879e1. Implementation commit: f245f92.
 Final full verification: 230 passed, two dependency warnings, in 211.01 seconds
 against a new disposable PostgreSQL 17 container. Full mypy passed, 52 files;
 git diff --check passed. Integration merge was already up to date.
+
+## 2026-12-03 full-baseline clean rerun
+
+- Reviewed head and zero-result SHA: `dafeb350a2bea75dde79b7520d3eda471915c976`.
+- Baseline: `75bff13058cb1778bacbd4eeb116f67fc3702dbe`.
+- Command: `coderabbit review --agent --fresh --committed --base-commit 75bff13058cb1778bacbd4eeb116f67fc3702dbe --config docs/agents/review.md GLOSSARY.md docs/adr/*.md .scratch/real-data-readiness/spec.md .scratch/real-data-readiness/issues/*.md`.
+- Authentication succeeded. Without a Git remote, the CLI used its free allowance.
+- The preceding attempt ended with a recoverable WebSocket connection error,
+  not a completed review. This fresh retry exited 0 with `review_completed`,
+  `outcome: completed`, and `findings: 0`. No scope narrowing or suppressions.
+- Raw outputs remain outside the repository in temporary files named
+  `haa-coderabbit-dafeb35-round1.log` and `haa-coderabbit-dafeb35-round2.log`.
+- Disposition: no findings to fix, no application changes. Prior verification
+  remains 230 passing tests and full mypy across 52 files. Those checks and local
+  review were not rerun for this tracker-only handoff. `git diff --check` passed.
+- This record is committed after the reviewed SHA and changes only tracker files.
+  Acceptance checklists remain reconciled with prior implementation and checks.
+  No host timer or firewall changes. Next action: operator verifies timer dispatch
+  and firewall enforcement on the deployment host before real collection.
