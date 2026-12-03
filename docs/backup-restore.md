@@ -52,6 +52,12 @@ Put HAA_BACKUP_DIRECTORY and the running deployment's Compose settings in the
 private environment file. Use an absolute backup-directory path and restrict
 the environment file to the service account.
 
+The supplied system service runs as root unless you set User=. Its account
+needs Docker socket access, read access to the checkout and environment file,
+and write/search access to the backup directory and checkout for the lock.
+Create the destination beforehand with private permissions, for example
+`install -d -m 700 /path/to/backups`. Docker socket access grants host privileges.
+
 Copy deploy/haa-backup.service and deploy/haa-backup.timer into
 /etc/systemd/system, then run:
 

@@ -85,7 +85,8 @@ Automated verification uses a randomly named disposable project instead.
 ## Migrations and upgrades
 
 The startup command runs `alembic upgrade head` on every API container start.
-After updating the source, rebuild with `docker compose up --build --wait`.
+First complete the [pre-upgrade backup](backup-restore.md#daily-schedule-and-upgrades).
+After that succeeds, update the source and rebuild with `docker compose up --build --wait`.
 To apply migrations explicitly while the API is stopped:
 
 ```sh
@@ -152,3 +153,26 @@ Do not enable access logging or add payload logging in a proxy or collector.
 Run `uv run python scripts/verify_compose.py` to check synthetic accepted and
 rejected requests, payload-free output, health checks, and outage diagnostics
 against a disposable packaged deployment.
+
+## Recovery and LAN verification
+
+Follow [backup and recovery](backup-restore.md) to configure the directory,
+activate daily backups and restore into an empty deployment. The host owns
+storage placement; a separate disk or NAS is not required.
+
+Allow the configured TCP port only from intended collector and administration
+addresses and deny other sources. Apply firewall rules to Docker published
+traffic: Docker forwarding can bypass ordinary UFW INPUT rules. Use the
+mechanism appropriate to the host Docker backend, such as DOCKER-USER with
+iptables. Test from an allowed and a denied client before enabling collection.
+Keep PostgreSQL unpublished.
+
+After upgrade, check `docker compose ps`, compare saved definitions and CSV
+exports, and open reports and ingestion status. Submit a synthetic increment
+to a dedicated control, retry its nonce with changed valid counters, and confirm
+the CSV remains unchanged and only the duplicate count rises. Only then run
+`verify-upgrade` as documented in the backup guide.
+
+Run `uv run pytest tests/test_backup.py tests/test_scheduled_backup.py -q` for
+packaged recovery and schedule-command checks. They use disposable Compose
+projects and temporary directories, including a separate recovery deployment.

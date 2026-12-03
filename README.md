@@ -38,8 +38,11 @@ unknown definitions return 404.
 
 DELETE an individual definition returns 204 when unused, 404 when unknown,
 and 409 when evidence references it. Deleting an unused control also removes
-its unused children in the same transaction. Evidence and successful submission
-keys are never deleted. Submission and deletion races are serialized through
+its unused children in the same transaction. To delete recorded evidence, POST to the definition path plus `/deletion-preview`,
+then POST its unchanged JSON to the path plus `/deletion-confirm`. A successful
+confirmation returns 204 and removes matching evidence and nonces atomically.
+A stale preview returns 409. Deleted identities remain permanently reserved.
+Seed-owned definitions require verified scenario cleanup. Submission and deletion races are serialized through
 the parent control, with foreign keys protecting accepted evidence.
 
 POST `/controls/{control}/observations` accepts `model`, `condition`, `variant`,
@@ -71,8 +74,9 @@ definition existence checks still apply to retries.
 
 GET `/controls/{control}/data.csv` exports a consistent snapshot of observed
 combinations across all variants, sorted by model, condition, and variant.
-An unobserved control exports only the seven-column header. No server-side
-ranking is implemented.
+An unobserved control exports only the seven-column header. Browser rankings and comparisons are available at `/reports`.
+GET `/controls/{control}/ingestion-status` exposes persistent receipt time,
+accepted-new count and ignored-duplicate count. Retries leave receipt time unchanged.
 
 ## Verification
 
