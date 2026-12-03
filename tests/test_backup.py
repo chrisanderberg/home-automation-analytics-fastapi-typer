@@ -72,6 +72,8 @@ def test_application_recovery(tmp_path: Path) -> None:
             assert client.post('/controls', json={'id': 'reserved'}).status_code == 201
             assert client.delete('/controls/reserved').status_code == 204
             original = client.get('/controls/overview-v1-control/data.csv').text
+            summary = client.get('/controls/overview-v1-control/ingestion-status').json()
+            assert summary['accepted_new_count'] > 0
         artifact = Path(backup('backup').decode().strip())
         env.update(COMPOSE_PROJECT_NAME=projects[1], HAA_PORT=port())
         compose('up', '-d', '--wait', 'db')
@@ -80,6 +82,7 @@ def test_application_recovery(tmp_path: Path) -> None:
         url = 'http://127.0.0.1:' + env['HAA_PORT']
         demo('verify', url)
         with httpx.Client(base_url=url) as client:
+            assert client.get('/controls/overview-v1-control/ingestion-status').json() == summary
             assert client.get('/controls/overview-v1-control/data.csv').text == original
             assert client.post('/controls', json={'id': 'reserved'}).status_code == 409
             body = dict(model='alpha', condition='occupied', variant='before-v1', acceptable_holding_ms=10,
