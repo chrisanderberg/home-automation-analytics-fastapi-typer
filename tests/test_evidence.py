@@ -81,9 +81,11 @@ def test_overflow_rolls_back_all_counters_and_key(database_url: str, field: str)
         assert client.post('/controls/room/observations', json=body,
                            headers={'Idempotency-Key': 'max'}).status_code == 204
         before = rows(client)
+        summary = client.get('/controls/room/ingestion-status').json()
         assert before[0][field] == '9223372036854775807'
         assert submit(client, 'overflow', (1, 1, 1, 1)) == 409
         assert rows(client) == before
+        assert client.get('/controls/room/ingestion-status').json() == summary
         body = payload((1, 1, 1, 1))
         body[field] = 0
         assert client.post('/controls/room/observations', json=body,
@@ -176,3 +178,30 @@ def test_nonce_records_retain_only_scope_and_validate_retries(database_url: str)
             assert {row[0] for row in columns} == {'control_id', 'key', 'model', 'condition', 'variant'}
             assert connection.execute('SELECT * FROM submissions').fetchall() == [
                 ('room', 'nonce', 'one', 'one', 'one')]
+
+
+def test_ingestion_status(database_url: str) -> None:
+    with TestClient(create_app(database_url)) as client:
+        setup(client)
+        setup(client, 'other')
+        endpoint = '/controls/room/ingestion-status'
+        initial = {'latest_new_evidence_at': None, 'accepted_new_count': 0, 'duplicate_count': 0}
+        assert client.get(endpoint).json() == initial
+        assert submit(client, 'first', (17, 3, 2, 1)) == 204
+        accepted = client.get(endpoint).json()
+        assert accepted['latest_new_evidence_at'] is not None
+        assert accepted['accepted_new_count'] == 1
+        assert submit(client, 'first', (99, 0, 0, 0)) == 204
+        assert client.get(endpoint).json() == dict(accepted, duplicate_count=1)
+        assert submit(client, 'bad', (0, 0, 0, 0)) == 422
+        assert client.get(endpoint).json() == dict(accepted, duplicate_count=1)
+        assert client.get('/controls/other/ingestion-status').json() == initial
+        assert rows(client)[0]['acceptable_holding_ms'] == '17'
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            assert list(pool.map(lambda _: submit(client, 'race', (1, 2, 3, 4)), range(20))) == [204] * 20
+        final = client.get(endpoint).json()
+        assert final['accepted_new_count'] == 2
+        assert final['duplicate_count'] == 20
+        assert rows(client)[0]['acceptable_holding_ms'] == '18'
+    with TestClient(create_app(database_url)) as client:
+        assert client.get(endpoint).json() == final

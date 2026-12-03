@@ -369,3 +369,25 @@ def test_cancelled_preview_cannot_replace_new_dialog(live_service: str) -> None:
             expect(page.get_by_text('No models yet.', exact=True)).to_be_visible()
             assert client.get('/controls/stale').status_code == 200
             browser.close()
+
+
+def test_ingestion_summary_in_browser(live_service: str) -> None:
+    from test_evidence import setup, submit
+
+    with httpx.Client(base_url=live_service) as client:
+        setup(client)
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            page = browser.new_page()
+            page.goto(live_service + '/configuration?control=room')
+            expect(page.get_by_text('No new evidence accepted yet.')).to_be_visible()
+            assert submit(client, 'new', (17, 3, 2, 1)) == 204
+            page.reload()
+            expect(page.locator('#accepted-new-count')).to_have_text('1')
+            receipt = page.locator('#latest-new-evidence').inner_text()
+            assert 'Service acceptance' in receipt
+            assert submit(client, 'new', (99, 0, 0, 0)) == 204
+            page.reload()
+            expect(page.locator('#duplicate-count')).to_have_text('1')
+            expect(page.locator('#latest-new-evidence')).to_have_text(receipt)
+            browser.close()

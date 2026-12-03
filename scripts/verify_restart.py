@@ -58,6 +58,11 @@ def main() -> None:
                 base_url = f'http://127.0.0.1:{api_port}'
                 seed(base_url, root)
                 reports(root)
+                controls = httpx.get(base_url + '/controls').json()
+                summaries = {control['id']: httpx.get(
+                    base_url + '/controls/' + control['id'] + '/ingestion-status').json()
+                    for control in controls}
+                assert any(summary['accepted_new_count'] > 0 for summary in summaries.values())
                 api.terminate()
                 api.wait(timeout=10)
                 api = None
@@ -68,6 +73,8 @@ def main() -> None:
                 finally:
                     postgres('start')
                 api = start_api()
+                for control, summary in summaries.items():
+                    assert httpx.get(base_url + '/controls/' + control + '/ingestion-status').json() == summary
                 verify_restart(base_url, root)
                 print('PASS: complete workflow survives real API and PostgreSQL restarts')
             finally:

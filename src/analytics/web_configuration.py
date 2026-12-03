@@ -10,7 +10,8 @@ from analytics.definitions import Definition
 
 
 def configuration_router(list_controls: Callable[[], list[Definition]],
-                         list_children: Callable[[str, str], list[Definition]]) -> APIRouter:
+                         list_children: Callable[[str, str], list[Definition]],
+                         ingestion_status: Callable[[str], dict[str, object]]) -> APIRouter:
     router = APIRouter()
     templates = Jinja2Templates(directory=str(Path(__file__).parent / 'templates'))
 
@@ -20,6 +21,7 @@ def configuration_router(list_controls: Callable[[], list[Definition]],
         selected = next((item for item in controls if item.id == control), None)
         return templates.TemplateResponse(request=request, name='configuration.html', context={
             'controls': controls, 'selected': selected,
+            'ingestion': ingestion_status(selected.id) if selected else None,
             'collections': [
                 {'kind': kind, 'label': label, 'items': list_children(kind, selected.id)}
                 for kind, label in [('models', 'model'), ('conditions', 'condition'),

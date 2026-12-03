@@ -1,4 +1,5 @@
 """Verify a disposable Compose deployment using .env.example, then remove its data."""
+import httpx
 import os
 from pathlib import Path
 import shutil
@@ -33,10 +34,16 @@ def main() -> None:
             compose('up', '--build', '--wait', '--wait-timeout', '180')
             seed(base_url, output)
             reports(output)
+            summaries = {control['id']: httpx.get(
+                base_url + '/controls/' + control['id'] + '/ingestion-status').json()
+                for control in httpx.get(base_url + '/controls').json()}
+            assert any(summary['accepted_new_count'] > 0 for summary in summaries.values())
             compose('down')  # Deliberately retain the named PostgreSQL volume.
             reports(output, verify_saved=True)
             shutil.rmtree(output / 'catalog')
             compose('up', '--wait', '--wait-timeout', '180')
+            for control, summary in summaries.items():
+                assert httpx.get(base_url + '/controls/' + control + '/ingestion-status').json() == summary
             verify_restart(base_url, output)
             print('PASS: Compose readiness, migrations, persistent storage, and offline reporting')
         finally:

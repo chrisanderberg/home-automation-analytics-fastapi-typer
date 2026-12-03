@@ -22,6 +22,11 @@
 {% if error %}<p role="alert">{{ error }}</p>{% endif %}
 </section>
 {% if selected %}<section><h2>{{ selected.id }}</h2><dl><dt>Identifier</dt><dd id="selected-id">{{ selected.id }}</dd><dt>Name</dt><dd>{{ selected.name or 'Not set' }}</dd><dt>Description</dt><dd>{{ selected.description or 'Not set' }}</dd></dl><button id="copy-identifier" type="button">Copy identifier</button><button type="button" data-delete="/controls/{{ selected.id | urlencode }}">Delete control</button><p id="copy-status" role="status"></p>{{ metadata_editor(selected, "control", "/controls/" ~ selected.id) }}</section>{% endif %}
+{% if ingestion %}<section><h2>Ingestion status</h2>
+<p id="latest-new-evidence">{% if ingestion.latest_new_evidence_at %}Service acceptance of latest new evidence: {{ ingestion.latest_new_evidence_at.isoformat() }}{% else %}No new evidence accepted yet.{% endif %}</p>
+<p>Receipt time is service acceptance time, not household action time.</p>
+<dl><dt>Accepted new submissions</dt><dd id="accepted-new-count">{{ ingestion.accepted_new_count }}</dd>
+<dt>Ignored duplicates</dt><dd id="duplicate-count">{{ ingestion.duplicate_count }}</dd></dl></section>{% endif %}
 {% for collection in collections %}
 <section id="{{ collection.kind }}"><h2>{{ 'Evaluation variants' if collection.kind == 'variants' else collection.kind | capitalize }}</h2>
 {% for item in collection['items'] %}

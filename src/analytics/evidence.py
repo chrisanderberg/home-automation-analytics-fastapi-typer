@@ -35,7 +35,7 @@ def record(url: str, control: str, key: str, observation: Observation) -> None:
     payload = observation.model_dump()
     try:
         with psycopg.connect(url) as connection:
-            if connection.execute('SELECT id FROM controls WHERE id = %s FOR KEY SHARE', (control,)).fetchone() is None:
+            if connection.execute('SELECT id FROM controls WHERE id = %s FOR NO KEY UPDATE', (control,)).fetchone() is None:
                 raise HTTPException(404, 'Unknown control or evaluation definition')
             for field, table in (('model', 'models'), ('condition', 'conditions'), ('variant', 'variants')):
                 if connection.execute(sql.SQL('SELECT id FROM {} WHERE control_id = %s AND id = %s FOR KEY SHARE').format(
@@ -46,6 +46,7 @@ def record(url: str, control: str, key: str, observation: Observation) -> None:
                 'ON CONFLICT DO NOTHING RETURNING key',
                 (control, key, observation.model, observation.condition, observation.variant)).fetchone()
             if inserted is None:
+                connection.execute('UPDATE controls SET duplicate_count = duplicate_count + 1 WHERE id = %s', (control,))
                 return
             connection.execute('''
                 INSERT INTO evidence (control_id, model, condition, variant,
@@ -58,6 +59,8 @@ def record(url: str, control: str, key: str, observation: Observation) -> None:
                     acceptable_to_unacceptable_transitions = evidence.acceptable_to_unacceptable_transitions + EXCLUDED.acceptable_to_unacceptable_transitions,
                     unacceptable_to_acceptable_transitions = evidence.unacceptable_to_acceptable_transitions + EXCLUDED.unacceptable_to_acceptable_transitions
                 ''', (control, *(payload[field] for field in FIELDS)))
+            connection.execute('UPDATE controls SET accepted_new_count = accepted_new_count + 1, '
+                               'latest_new_evidence_at = clock_timestamp() WHERE id = %s', (control,))
     except psycopg.errors.ForeignKeyViolation as error:
         raise HTTPException(404, 'Unknown control or evaluation definition') from error
     except psycopg.errors.NumericValueOutOfRange as error:
@@ -79,3 +82,12 @@ def export(url: str, control: str) -> str:
     writer.writerow(FIELDS)
     writer.writerows(rows)
     return output.getvalue()
+
+
+def ingestion_status(url: str, control: str) -> dict[str, object]:
+    with psycopg.connect(url) as connection:
+        row = connection.execute('SELECT latest_new_evidence_at, accepted_new_count, duplicate_count '
+                                 'FROM controls WHERE id = %s', (control,)).fetchone()
+    if row is None:
+        raise HTTPException(404, 'Unknown control')
+    return dict(zip(('latest_new_evidence_at', 'accepted_new_count', 'duplicate_count'), row))

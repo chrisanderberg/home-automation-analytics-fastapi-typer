@@ -1,6 +1,6 @@
 import os
 from typing import Annotated, Any
-from analytics.evidence import Observation, export, record
+from analytics.evidence import Observation, export, record, ingestion_status
 from analytics.maintenance import MetadataUpdate, delete_definition, update_metadata
 
 import psycopg
@@ -76,6 +76,10 @@ def create_app(database_url: str | None = None) -> FastAPI:
     def export_evidence(control: str) -> Response:
         return Response(export(url, control), media_type='text/csv')
 
+    @app.get('/controls/{control}/ingestion-status')
+    def status(control: str) -> dict[str, object]:
+        return ingestion_status(url, control)
+
     @app.post('/controls/{control}/observations', status_code=204)
     def observe(control: str, observation: Observation,
                 idempotency_key: Annotated[str, Header(min_length=1)]) -> Response:
@@ -140,7 +144,8 @@ def create_app(database_url: str | None = None) -> FastAPI:
     register_children('variants', 'variant')
     from analytics.web_configuration import configuration_router
     app.include_router(configuration_router(
-        list_controls, lambda kind, control: definitions(kind, control=control)))
+        list_controls, lambda kind, control: definitions(kind, control=control),
+        lambda control: ingestion_status(url, control)))
     from analytics.web_reporting import report_router
     app.include_router(report_router(url))
     from analytics.seeds import seed_router
