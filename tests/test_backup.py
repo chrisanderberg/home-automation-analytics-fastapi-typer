@@ -33,6 +33,11 @@ def test_backup_restore(tmp_path: Path) -> None:
         assert b'disposable-test-password' not in failure.stderr
         assert artifact.read_bytes() == before
         assert list(tmp_path.iterdir()) == [artifact]
+        env['HAA_BACKUP_DIRECTORY'] = str(tmp_path)
+        compose('stop', 'db')
+        assert command('backup').returncode != 0
+        assert list(tmp_path.iterdir()) == [artifact]
+        assert artifact.read_bytes() == before
     finally:
         compose('down', '-v')
 
