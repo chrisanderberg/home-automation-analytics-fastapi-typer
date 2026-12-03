@@ -1,4 +1,5 @@
 import os
+from analytics.diagnostics import SafeDiagnostics
 from typing import Annotated, Any
 from analytics.evidence import Observation, export, record
 from analytics.maintenance import MetadataUpdate, delete_definition, update_metadata
@@ -13,6 +14,7 @@ from analytics.definitions import DEFINITION_TABLES, Definition
 def create_app(database_url: str | None = None) -> FastAPI:
     url = database_url or os.environ['DATABASE_URL']
     app = FastAPI(title='Model performance analytics')
+    app.add_middleware(SafeDiagnostics)
 
     def definitions(table: str, control: str | None = None,
                     identifier: str | None = None,
