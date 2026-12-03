@@ -88,7 +88,7 @@ feedback; the criteria above keep that feedback tied to requirements and
 concrete defects. Configuration prepares future reviews; it does not itself run
 CodeRabbit or establish that the hosted integration is connected.
 
-## Run CodeRabbit when requested
+## Mandatory CodeRabbit completion gate
 
 Check the installed CLI with `coderabbit review --help` and authentication with
 `coderabbit auth status` before assuming a PR or remote is needed. Local review
@@ -104,3 +104,20 @@ a launched command, and a completed review are different states; report the
 actual state. If authentication, quota, or another prerequisite blocks review,
 report its exact cause and the single action needed to resume. Do not substitute
 the local code-review skill for CodeRabbit without saying so.
+
+Every review runs CodeRabbit after local Standards and Spec review and local fixes. Keep the full task baseline fixed. Fix findings, run relevant checks, commit, and rerun until a completed fresh review reports zero findings. The coordinator owns this obligation across delegated work and interruptions. Authentication, quota, and connection failures leave review incomplete.
+
+Use the repository-root commands below:
+
+```sh
+python3 scripts/review_gate.py start --base TASK_BASE --config docs/agents/review.md GLOSSARY.md SPEC TICKETS
+python3 scripts/review_gate.py run
+python3 scripts/review_gate.py check
+python3 scripts/review_gate.py install-hook
+```
+
+Replace the context placeholders with the actual specification, tickets, and relevant ADRs. Pin scope before local review; the start command refuses to replace an existing scope. Use a new worktree for a new task. The run command always reviews the full committed diff with `--fresh`. Commit all code, documentation, and tracker updates before the final run. Record final completion evidence in the worktree Git directory, not a new tracked commit that would invalidate review.
+
+The checker requires a completed zero-finding result, unchanged review instructions, the same baseline, current tree, and a clean working tree. A later content change requires another run. Run it before final handoff and before marking a PR ready. The pre-push hook runs the same check for each non-deletion revision and rejects revisions other than checked HEAD. Intermediate commits remain allowed.
+
+Install the hook on each clone; existing hook configuration requires explicit integration rather than replacement. Local hooks can be bypassed and are not server-side branch protection. No remote or CI is currently configured; required merge enforcement must be wired when hosting is introduced.

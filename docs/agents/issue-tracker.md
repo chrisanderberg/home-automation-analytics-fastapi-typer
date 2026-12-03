@@ -36,6 +36,7 @@ before the final handoff:
   acceptance checkboxes and completion notes; do not invent completion labels.
 - Include tracker changes in the task's commit. Verify the commit exists and
   inspect the working tree before reporting completion.
+- Before final handoff, run the mandatory completion checker described in `review.md`. Commit tracker changes before the final review; keep the resulting clean receipt outside tracked files. An external review blocker means implementation handoff is incomplete.
 - End with the implemented scope, verification, commit, remaining blocker if
   any, and one concrete next action. For a blocked action, name the exact
   prerequisite needed to resume it rather than offering a generic continuation.

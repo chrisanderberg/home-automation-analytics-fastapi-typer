@@ -14,11 +14,11 @@ This repository has one domain context. Before exploring or changing domain beha
 
 ### Reviews
 
-Before reviewing changes or preparing a PR for review, read `docs/agents/review.md`. Use its shared criteria for local reviews and CodeRabbit.
+Before reviewing changes or preparing a PR for review, read `docs/agents/review.md`. Follow its mandatory review completion gate after local review, including CodeRabbit reruns until clean.
 
 ### Implementation handoff
 
-Before finishing an implementation task, complete the implementation handoff in `docs/agents/issue-tracker.md`. When CodeRabbit is requested, use the execution guidance in `docs/agents/review.md`; configuration and local agent reviews do not count as a CodeRabbit run.
+Before finishing an implementation task, complete the implementation handoff in `docs/agents/issue-tracker.md`. Require the review completion check in `docs/agents/review.md` before final handoff.
 
 ### Portability and privacy
 
