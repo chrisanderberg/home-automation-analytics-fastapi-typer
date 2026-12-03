@@ -57,3 +57,29 @@ Parent specification: Real-data trial readiness. Apply its aggregate-only bounda
   final passing checks. Latest integration merge reported already up to date.
   Next action: parent runs CodeRabbit against this implementation and integrates
   the branch; operator installs the documented timer on the deployment host.
+
+### 2026-12-03 review-fix handoff
+
+- Implementation f245f92 addresses all valid integration review findings.
+  Prepared base 72879e1; latest real-data-readiness-integration merge was
+  already up to date. Acceptance checkboxes remain satisfied, subject to the
+  deployment-host limitations already recorded.
+- Pending pre-upgrade recovery artifacts cannot be replaced before verification.
+  Restore rejects public routines/types and pgextra schemas. Manual backups use
+  the same lock, artifact publication, and success/failure accounting as the
+  scheduled command.
+- Real disposable Compose command tests: 3 passed in 55.32 seconds.
+  Full suite against disposable PostgreSQL 17: 230 passed, two dependency
+  warnings, in 211.01 seconds. Full mypy: 52 files passed without ignores.
+  git diff --check passed.
+- Reproduced the earlier full-suite connection refusal, 229 passed and one
+  failure. Fixed the shared HTTP fixture's startup race with a bounded readiness
+  wait; cleanup tests then passed 12/12 before the clean full run.
+- Local review: no remaining Standards or Spec findings within the fix scope.
+  Original CodeRabbit completed with three findings, all addressed as recorded
+  in ../review.md. CodeRabbit was not rerun.
+- No persistent host timer/firewall changes or household payload history.
+  Host timer dispatch and firewall enforcement still require deployment-host
+  verification. No PR created; worktree retained for the merger.
+- Next action: parent merges this fix branch, then the operator verifies the
+  documented timer and firewall on the intended deployment host.

@@ -5,7 +5,7 @@ Reviewed head: b9482679831bddcd9b1c82a70764825b1f28d92d.
 
 ## CodeRabbit
 
-Completed successfully with three findings, one major and two minor. Dispositions pending.
+Completed successfully with three findings, one major and two minor. All findings addressed in f245f92; validation is recorded below.
 
 Command: `coderabbit review --agent --committed --base-commit 75bff13058cb1778bacbd4eeb116f67fc3702dbe --config docs/agents/review.md GLOSSARY.md docs/adr/*.md .scratch/real-data-readiness/spec.md .scratch/real-data-readiness/issues/*.md`.
 
@@ -38,8 +38,47 @@ Retained pre-upgrade artifacts must stay available until `verify-upgrade` passes
 
 Standards: zero findings; no documented violations or actionable smells.
 
-Spec: three findings, all require disposition. Major: repeated pre-upgrade backup loses the protected recovery point. Minor: restore accepts some nonempty targets. These overlap CodeRabbit. Medium: documented manual `database_backup.py backup` succeeds or fails without updating backup_status; only the scheduling wrapper updates it. All documented backup attempts must participate in status accounting, so successful manual backups cannot leave "No successful backup yet" and failures must be visible. See scripts/database_backup.py artifact publication and failure paths versus scheduled_backup.py status accounting.
+Spec: three findings, now addressed in f245f92. Major: repeated pre-upgrade backup loses the protected recovery point. Minor: restore accepts some nonempty targets. These overlap CodeRabbit. Medium: documented manual `database_backup.py backup` succeeds or fails without updating backup_status; only the scheduling wrapper updates it. All documented backup attempts must participate in status accounting, so successful manual backups cannot leave "No successful backup yet" and failures must be visible. See scripts/database_backup.py artifact publication and failure paths versus scheduled_backup.py status accounting.
 
 ## Validation gaps
 
 Full suite reported 229 passed and one connection-refused failure in test_clean_partial_registration, whose isolated rerun passed. Full mypy reports 18 test typing errors; source checks pass. Final fixes should establish a green combined run and fix test typing without suppression. Host timer activation and firewall enforcement remain deployment-host checks, not completed verification.
+
+
+## 2026-12-03 fix dispositions
+
+Prepared base was 72879e1. Implementation commit: f245f92.
+
+- CodeRabbit 1 and local restore finding: restore counts public namespace
+  dependencies, including routines and types, rather than only relations.
+  Actual restore commands reject a public function, enum type, and user schema
+  before accepting the cleaned target.
+- CodeRabbit 2: system schema exclusion compares the literal first three
+  characters to pg_. The pgextra command regression verifies rejection.
+- CodeRabbit 3 and local recovery finding: a pending protected artifact blocks
+  another pre-upgrade operation until verification. Command tests check refusal,
+  unchanged artifact bytes, daily retention, and explicit release.
+- Local manual-status finding: the documented manual command enters the same
+  locked orchestration as daily backups. One owner publishes artifacts and
+  updates status; unrecorded artifacts are removed on publication/status failure.
+  Command tests verify manual success clears overdue and manual destination
+  failure appears in the status page.
+- Fixed all 18 reported typing errors without ignores. Full mypy passes across
+  52 files.
+- Reproduced the full-suite failure: 229 passed, one connection-refused failure
+  in test_clean_partial_registration. Its shared fixture yielded before Uvicorn
+  started listening. A bounded startup wait fixes that race; all 12 cleanup
+  tests pass afterward. No application request logging was added.
+- Packaged backup and schedule checks: 3 passed in 55.32 seconds. The initial
+  restore regression failed on accepting a public function. An overlapping
+  scheduler run encountered an intermediate edit failure, so it is not evidence
+  of a clean red run for the pre-upgrade regression.
+- Local review of the fixes against repository criteria found no remaining
+  Standards or Spec findings within this scope. The original completed
+  CodeRabbit run above remains the only CodeRabbit run; it was not rerun.
+- Host timer dispatch and firewall enforcement remain deployment-host checks.
+  No persistent host settings or household data were used.
+
+Final full verification: 230 passed, two dependency warnings, in 211.01 seconds
+against a new disposable PostgreSQL 17 container. Full mypy passed, 52 files;
+git diff --check passed. Integration merge was already up to date.
