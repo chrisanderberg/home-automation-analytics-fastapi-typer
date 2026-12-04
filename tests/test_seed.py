@@ -131,6 +131,7 @@ def test_registration_response_survives_cleanup_and_replacement(database_url: st
 
     # Public requests exercise outcomes, without forcing an internal schedule.
     with TestClient(create_app(database_url)) as client, ThreadPoolExecutor(max_workers=2) as executor:
+        successes = []
         for _ in range(80):
             barrier = Barrier(2, timeout=10)
             def register() -> None:
@@ -141,6 +142,7 @@ def test_registration_response_survives_cleanup_and_replacement(database_url: st
                     if response.status_code == 200:
                         assert response.json()['manifest'] == manifest('accepted')
                         assert response.json()['complete'] is True
+                        successes.append(True)
             def replace() -> None:
                 with TestClient(create_app(database_url)) as worker:
                     barrier.wait()
@@ -150,3 +152,4 @@ def test_registration_response_survives_cleanup_and_replacement(database_url: st
             for future in futures:
                 future.result(timeout=20)
             assert client.delete('/seeds/race/1').status_code == 204
+        assert successes, "No successful registration response was exercised"

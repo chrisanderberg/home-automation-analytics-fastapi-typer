@@ -99,7 +99,12 @@ def test_incomplete_or_failed_review_cannot_pass(repository: Path, events: list[
 
 def test_scope_cannot_be_narrowed_and_context_changes_invalidate(repository: Path) -> None:
     root = repository
-    assert gate(root, 'start', '--base', 'HEAD', '--config', 'rules.md').returncode == 1
+    narrower = git(root, 'rev-parse', 'HEAD')
+    (root / 'app.txt').write_text('Second implementation change\n')
+    git(root, 'add', '.')
+    git(root, 'commit', '-qm', 'Second change')
+    assert gate(root, 'start', '--base', narrower, '--config', 'rules.md',
+                str(root.parent / 'external-rules.md')).returncode == 1
     assert gate(root, 'run', env=reviewer(root, [success()])).returncode == 0
     (root / 'rules.md').write_text('Changed context\n')
     git(root, 'add', '.')

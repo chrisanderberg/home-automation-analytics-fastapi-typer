@@ -59,7 +59,7 @@ def test_cleanup_races_with_public_writes(live_service: str, tmp_path: Path, kin
                        '--output', str(tmp_path)).returncode == 0
         state = httpx.get(live_service + '/seeds/overview/1').json()
         submission = state['manifest']['controls'][0]['submissions'][0]
-        barrier = Barrier(2)
+        barrier = Barrier(2, timeout=10)
 
         def write() -> int:
             barrier.wait()
@@ -79,7 +79,7 @@ def test_cleanup_races_with_public_writes(live_service: str, tmp_path: Path, kin
             cleaning = pool.submit(clean)
             written, cleaned = writing.result(), cleaning.result()
         if cleaned == 204:
-            assert written in ((204, 404, 409) if kind == 'replay' else (404,))
+            assert written in ((204, 404) if kind == 'replay' else (404,))
             assert httpx.get(base).status_code == 404
             assert httpx.get(live_service + '/seeds/overview/1').status_code == 404
         else:
@@ -121,6 +121,8 @@ def test_clean_selection_errors() -> None:
     for selection in ([], ['--scenario', 'missing'], ['--scenario', 'overview', '--all'], ['--all', '--force']):
         result = command('haa-demo', 'clean', '--url', 'http://127.0.0.1:1', *selection)
         assert result.returncode != 0
+        expected = 'No such option' if '--force' in selection else 'Unknown scenario' if 'missing' in selection else 'Select exactly one'
+        assert expected in result.stderr
     result = command('haa-demo', 'clean', '--url', 'http://127.0.0.1:1', '--all')
     assert result.returncode != 0
     assert 'Completed scenarios: none' in result.stderr
@@ -165,7 +167,7 @@ def test_intended_definition_delete_races_with_cleanup(live_service: str, tmp_pa
     for _ in range(5):
         assert command('haa-demo', 'seed', '--url', live_service, '--scenario', 'empty',
                        '--output', str(tmp_path)).returncode == 0
-        barrier = Barrier(2)
+        barrier = Barrier(2, timeout=10)
 
         def remove(path: str) -> int:
             barrier.wait()

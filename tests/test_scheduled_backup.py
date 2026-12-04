@@ -95,12 +95,18 @@ def test_daily_schedule(tmp_path: Path) -> None:
             assert command('verify-upgrade').returncode == 0
             at = (datetime.now(timezone.utc) - timedelta(minutes=age)).isoformat()
             assert command('pre-upgrade', '--at', at).returncode == 0
-            page = httpx.get(url).text
+            response = httpx.get(url)
+            assert response.status_code == 200
+            page = response.text
             assert ('Backup overdue' in page) is overdue
             assert 'Backup failed' not in page
         result = subprocess.run([sys.executable, 'scripts/database_backup.py', 'backup'], env=env, capture_output=True, text=True, timeout=120)
         assert result.returncode == 0
-        assert 'Backup overdue' not in httpx.get(url).text
+        response = httpx.get(url)
+        assert response.status_code == 200
+        assert 'Backup overdue' not in response.text
+        assert 'No successful backup yet' not in response.text
+        assert 'Backup failed' not in response.text
         env['HAA_BACKUP_DIRECTORY'] = str(tmp_path / 'missing')
         result = subprocess.run([sys.executable, 'scripts/database_backup.py', 'backup'], env=env, capture_output=True, text=True, timeout=120)
         assert result.returncode != 0

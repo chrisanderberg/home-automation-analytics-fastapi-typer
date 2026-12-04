@@ -66,11 +66,11 @@ def test_definitions_survive_restart(database_url: str) -> None:
     with TestClient(create_app(database_url)) as client:
         client.post('/controls', json={'id': 'room'})
         for kind in ('models', 'conditions', 'variants'):
-            client.post('/controls/room/' + kind, json={'id': 'adaptive'})
+            assert client.post('/controls/room/' + kind, json={'id': kind + '-only'}).status_code == 201
     with TestClient(create_app(database_url)) as client:
         for kind in ('models', 'conditions', 'variants'):
             assert client.get('/controls/room/' + kind).json() == [{
-                'id': 'adaptive', 'name': None, 'description': None}]
+                'id': kind + '-only', 'name': None, 'description': None}]
 
 
 def test_unknown_collection(database_url: str) -> None:

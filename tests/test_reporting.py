@@ -21,6 +21,11 @@ def detail_rows(output: str) -> list[dict[str, str]]:
     header = next(line for line in scores.splitlines() if line.startswith('┃'))
     assert [cell.strip() for cell in header.split('┃')[1:-1]] == [
         'Model', 'Condition', 'Rank', 'Stationary acceptability (%)', 'Observed acceptability (%)']
+    header = next(line for line in evidence.splitlines() if line.startswith('┃'))
+    assert [cell.strip() for cell in header.split('┃')[1:-1]] == [
+        'Model', 'Condition', 'Acceptable holding (ms)', 'Unacceptable holding (ms)',
+        'User-initiated transitions acceptable to unacceptable',
+        'User-initiated transitions unacceptable to acceptable']
     def cells(text: str) -> list[list[str]]:
         return [[cell.strip() for cell in line.split('│')[1:-1]]
                 for line in text.splitlines() if line.startswith('│')]

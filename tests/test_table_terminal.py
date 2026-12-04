@@ -81,7 +81,9 @@ def test_extremely_narrow_compact_tables_preserve_unicode(tmp_path: Path) -> Non
         result = runner.invoke(app, args, env={'COLUMNS': width})
         assert result.exit_code == 0
         table = result.stdout.split('┏', 1)[1].split('┘', 1)[0]
-        assert all(character in table for character in '漢字条件')
+        fragments = ''.join(line for line in table.splitlines() if line.startswith(('│', '┃')))
+        assert ''.join(char for char in fragments if char in '漢字') == '漢字'
+        assert ''.join(char for char in fragments if char in '条件') == '条件'
         if args[0] == 'compare':
             rows = [line for line in table.splitlines() if line.startswith('│')]
             assert any('=' in line for line in rows)

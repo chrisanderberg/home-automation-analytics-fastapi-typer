@@ -4,8 +4,8 @@ import subprocess
 
 
 def command(*args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(args, text=True, capture_output=True, timeout=30,
-                          env={**os.environ, 'COLUMNS': '240'}, check=False)
+    return subprocess.run(args, encoding='utf-8', capture_output=True, timeout=30,
+                          env={**os.environ, 'COLUMNS': '240', 'PYTHONIOENCODING': 'utf-8'}, check=False)
 
 
 def test_installed_catalog() -> None:

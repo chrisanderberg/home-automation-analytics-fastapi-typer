@@ -181,6 +181,8 @@ def test_cli_selection_and_unavailable_service(tmp_path: Path) -> None:
             result = command('haa-demo', operation, '--url', 'http://127.0.0.1:1', *selection,
                              '--output', str(tmp_path))
             assert result.returncode != 0
+            expected = 'No such option' if '--force' in selection else 'Unknown scenario' if 'missing' in selection else 'Select exactly one'
+            assert expected in result.stderr
         result = command('haa-demo', operation, '--url', 'http://127.0.0.1:1', '--all', '--output', str(tmp_path))
         assert result.returncode != 0
         assert 'resume' in result.stderr

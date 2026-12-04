@@ -39,6 +39,7 @@ def test_scopes_and_evidence_invalidate_confirmation(database_url: str) -> None:
             assert client.post(collection, json={'id': 'spare'}).status_code == 201
             preview = client.post(collection + '/spare/deletion-preview').json()
             assert client.post(collection + '/spare/deletion-confirm', json=preview).status_code == 204
+            assert client.get(collection + '/spare').status_code == 404
             assert client.post(collection, json={'id': 'spare'}).status_code == 409
         client.post('/controls', json={'id': 'other'})
         assert client.post('/controls/other/models', json={'id': 'spare'}).status_code == 201
@@ -203,3 +204,15 @@ def test_explicit_confirmation_cannot_bypass_seed_ownership(database_url: str) -
             assert client.get(path).status_code == 200
         assert client.delete('/seeds/example/1').status_code == 204
         assert client.post('/seeds', json=manifest).status_code == 200
+
+
+def test_duplicate_retry_does_not_invalidate_control_preview(database_url: str) -> None:
+    from test_maintenance import configure, observe
+    with TestClient(create_app(database_url)) as client:
+        configure(client)
+        assert observe(client) == 204
+        response = client.post('/controls/room/deletion-preview')
+        assert response.status_code == 200
+        assert observe(client) == 204
+        preview = response.json()
+        assert client.post('/controls/room/deletion-confirm', json=preview).status_code == 204

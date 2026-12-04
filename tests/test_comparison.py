@@ -36,7 +36,8 @@ def test_shared_movement_and_ties(tmp_path: Path) -> None:
     assert compare(tmp_path, HEADER + '\n'.join(reversed(lines)) + '\n')[1] == output
 
 
-def test_shared_population_details_and_exclusions(tmp_path: Path) -> None:
+def test_shared_population_details_and_exclusions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv('COLUMNS', '80')
     data = HEADER + ('extra,c,L,1,1,0,1\nA,c,L,1,1,1,4\nA,c,R,1,1,1,4\n'
                      'missing,c,L,0,0,0,0\nmissing,c,R,1,1,1,1\n')
     code, output, error = compare(tmp_path, data, '--details')

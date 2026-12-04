@@ -374,10 +374,10 @@ def test_concurrent_public_writes_preserve_report_consistency(live_service: str)
         for kind, identifiers in [('variants', ['a', 'b']), ('models', ['model']), ('conditions', ['day'])]:
             for identifier in identifiers:
                 assert client.post(f'/controls/concurrent/{kind}', json={'id': identifier}).status_code == 201
-        def submit(variant: str, key: str) -> None:
-            assert client.post('/controls/concurrent/observations', headers={'Idempotency-Key': key}, json=dict(model='model', condition='day', variant=variant, acceptable_holding_ms=1, unacceptable_holding_ms=1, acceptable_to_unacceptable_transitions=1, unacceptable_to_acceptable_transitions=1)).status_code == 204
+        def submit(variant: str, key: str, amount: int = 2) -> None:
+            assert client.post('/controls/concurrent/observations', headers={'Idempotency-Key': key}, json=dict(model='model', condition='day', variant=variant, acceptable_holding_ms=amount, unacceptable_holding_ms=amount, acceptable_to_unacceptable_transitions=amount, unacceptable_to_acceptable_transitions=amount)).status_code == 204
         for variant in ('a', 'b'):
-            submit(variant, variant)
+            submit(variant, variant, 2 if variant == 'a' else 1)
         stop = threading.Event()
         progressed = threading.Event()
         failures: list[Exception] = []
@@ -409,7 +409,8 @@ def test_concurrent_public_writes_preserve_report_consistency(live_service: str)
                     counters = page.get_by_role('table', name='Evidence: compared').locator('tbody td').all_text_contents()[1:]
                     a, b = int(counters[0]), int(counters[1])
                     assert counters == [str(a), str(b)] * 4
-                    assert a in (b, b + 1)
+                    assert a % 2 == 0 and b % 2 == 1
+                    assert a in (b + 1, b + 3)
                     observed.add(a)
                     assert all('only one transition direction' not in text for text in page.locator('ul').all_text_contents())
                 assert len(observed) > 1
@@ -498,11 +499,17 @@ def test_layout_values_remain_exposed_by_keyboard(live_service: str, tmp_path: P
                         for cell in region.locator('tbody tr').filter(has=page.get_by_role('rowheader', name=model, exact=True)).locator('td').all():
                             cell.scroll_into_view_if_needed()
                             assert cell.evaluate("""e => {
-                                const r = e.getBoundingClientRect();
-                                const container = e.closest('[role=region]').getBoundingClientRect();
-                                const x = Math.max(r.left, container.left) + 4;
+                                const range = document.createRange();
+                                range.selectNodeContents(e);
+                                const scroller = e.closest('[role=region]');
+                                let r = range.getBoundingClientRect();
+                                const container = scroller.getBoundingClientRect();
+                                scroller.scrollLeft += (r.left + r.right - container.left - container.right) / 2;
+                                r = range.getBoundingClientRect();
                                 const y = r.top + r.height / 2;
-                                return e.contains(document.elementFromPoint(x, y));
+                                return r.left >= container.left && r.right <= container.right
+                                    && e.contains(document.elementFromPoint(r.left + 1, y))
+                                    && e.contains(document.elementFromPoint(r.right - 1, y));
                             }""")
                     page.screenshot(path=tmp_path / f'{mode}-{width}-{state}-scrolled.png', full_page=True)
                 for title in ('Scores', 'Evidence'):

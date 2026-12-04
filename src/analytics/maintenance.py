@@ -57,7 +57,7 @@ def deletion_predicates(control: str, kind: str, identifier: str) -> tuple[str, 
 def deletion_state(connection: psycopg.Connection[Any], control: str, kind: str, identifier: str) -> dict[str, Any]:
     where = 'id = %s' if kind == 'controls' else 'control_id = %s AND id = %s'
     args: Any = (identifier,) if kind == 'controls' else (control, identifier)
-    row = connection.execute(sql.SQL('SELECT * FROM {} WHERE ' + where).format(sql.Identifier(kind)), args).fetchone()
+    row = connection.execute(sql.SQL('SELECT id, name, description FROM {} WHERE ' + where).format(sql.Identifier(kind)), args).fetchone()
     if row is None:
         raise HTTPException(404, 'Unknown definition')
     children = {}
@@ -70,7 +70,7 @@ def deletion_state(connection: psycopg.Connection[Any], control: str, kind: str,
     where, retry_where, args = deletion_predicates(control, kind, identifier)
     evidence = connection.execute('SELECT * FROM evidence WHERE ' + where + ' ORDER BY model, condition, variant', args).fetchall()
     state.append(evidence)
-    state.append(connection.execute('SELECT * FROM submissions WHERE ' + retry_where + ' ORDER BY key', args).fetchall())
+    state.append(connection.execute('SELECT count(*) FROM submissions WHERE ' + retry_where, args).fetchone())
     return {'kind': kind, 'identifier': identifier, 'children': children, 'evidence_records': len(evidence),
             'token': hashlib.sha256(json.dumps(state, default=str).encode()).hexdigest()}
 
