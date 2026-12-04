@@ -1,6 +1,8 @@
 services:
   db:
     image: postgres:17
+    # SQL errors can include submitted identifiers and values in DETAIL.
+    command: ["postgres", "-c", "log_min_messages=fatal", "-c", "log_min_error_statement=panic", "-c", "log_statement=none", "-c", "log_parameter_max_length_on_error=0"]
     environment:
       POSTGRES_DB: analytics
       POSTGRES_USER: analytics

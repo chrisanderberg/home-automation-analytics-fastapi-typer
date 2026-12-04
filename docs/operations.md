@@ -149,6 +149,11 @@ headers, or submitted values. Check container health and database/schema
 readiness when these messages appear. Restarting the process resets these
 bounded warnings; logs are not a request history or a failure counter.
 
+The packaged PostgreSQL service suppresses SQL error messages, statements, and
+parameter values because database errors can repeat submitted data. Fatal
+database diagnostics remain enabled. Use container health and the API's fixed
+failure messages to check availability; detailed SQL error logs are unavailable.
+
 Do not enable access logging or add payload logging in a proxy or collector.
 Run `uv run python scripts/verify_compose.py` to check synthetic accepted and
 rejected requests, payload-free output, health checks, and outage diagnostics

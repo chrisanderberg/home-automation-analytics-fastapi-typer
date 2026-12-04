@@ -42,7 +42,7 @@ def main() -> None:
                 assert client.get('/controls/missing-' + marker).status_code == 404
                 assert client.delete('/controls/' + marker).status_code == 204
                 assert client.post('/controls', json={'id': marker + '-error', 'description': marker + chr(0)}).status_code == 500
-            logs = subprocess.check_output([*command, 'logs', '--no-color', 'api'], env=env, text=True)
+            logs = subprocess.check_output([*command, 'logs', '--no-color', 'api', 'db'], env=env, text=True)
             assert 'Application startup complete' in logs
             assert 'Application failure; check deployment and database schema.' in logs
             assert 'Traceback' not in logs
@@ -65,7 +65,7 @@ def main() -> None:
             with httpx.Client(base_url=base_url, headers={'Connection': 'close'}) as client:
                 for _ in range(2):
                     assert client.post('/controls', json={'id': marker, 'description': marker}).status_code == 500
-            logs = subprocess.check_output([*command, 'logs', '--no-color', 'api'], env=env, text=True)
+            logs = subprocess.check_output([*command, 'logs', '--no-color', 'api', 'db'], env=env, text=True)
             assert marker not in logs
             assert 'Traceback' not in logs
             assert logs.count('Database unavailable; check database health.') == 1
