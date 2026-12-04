@@ -22,8 +22,9 @@ def detail_rows(output: str) -> list[dict[str, str]]:
         return [[cell.strip() for cell in line.split('│')[1:-1]]
                 for line in text.splitlines() if line.startswith('│')]
     records = []
-    for score, counters in zip(cells(scores), cells(evidence)):
+    for score, counters in zip(cells(scores), cells(evidence), strict=True):
         model, condition, rank, stationary, observed = score
+        assert counters[:2] == [model, condition]
         reasons = ''
         prefix = f'Model: {model} | Condition: {condition} | Variant: {variant} | '
         for line in details.splitlines():

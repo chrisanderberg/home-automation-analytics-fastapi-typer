@@ -357,6 +357,14 @@ def test_cancelled_preview_cannot_replace_new_dialog(live_service: str) -> None:
             requests = []
             page.route('**/controls/stale/deletion-preview', lambda route: requests.append(route))
             page.goto(live_service + '/configuration?control=stale')
+            page.evaluate('''() => {
+                const button = document.querySelector('[data-delete="/controls/stale"]');
+                const handler = button.onclick;
+                button.onclick = function(event) {
+                    window.oldPreview = handler.call(this, event);
+                    return window.oldPreview;
+                };
+            }''')
             page.get_by_role('button', name='Delete control', exact=True).click()
             dialog = page.get_by_role('dialog')
             dialog.get_by_role('button', name='Cancel').click()
@@ -365,6 +373,7 @@ def test_cancelled_preview_cannot_replace_new_dialog(live_service: str) -> None:
             assert requests
             requests[0].fulfill(status=200, content_type='application/json',
                                 body=client.post('/controls/stale/deletion-preview').text)
+            page.evaluate('() => window.oldPreview')
             expect(dialog).to_contain_text('models: child')
             dialog.get_by_role('button', name='Confirm deletion').click()
             expect(page.get_by_text('No models yet.', exact=True)).to_be_visible()

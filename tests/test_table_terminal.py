@@ -61,9 +61,10 @@ def test_terminal_headers_and_boundaries(tmp_path: Path, command: str, details: 
     plain = re.sub(r'\x1b\[[0-9;]*m', '', output)
     assert '\n\n\n' not in plain
     lines = plain.splitlines()
-    for index, line in enumerate(lines):
-        if line.startswith(('┗', '└')):
-            assert index + 1 == len(lines) or lines[index + 1] == ''
+    footers = [index for index, line in enumerate(lines) if line.startswith(('┗', '└'))]
+    assert footers
+    for index in footers:
+        assert index + 1 == len(lines) or lines[index + 1] == ''
     if details and command == 'compare':
         assert '\n\nShared population\n\nScores\n' in plain
 

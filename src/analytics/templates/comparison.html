@@ -1,4 +1,4 @@
-{% if control and not error %}
+{% if control %}
 <form action="/reports" method="get"><input type="hidden" name="control" value="{{ control }}"><input type="hidden" name="mode" value="compare">
 {% for label, selected in [('Before', before), ('After', after)] %}<div><label for="{{ label | lower }}">{{ label }}</label><select id="{{ label | lower }}" name="{{ label | lower }}" required><option value="">Select a variant</option>{% for id in variants %}<option value="{{ id }}" {% if id == selected %}selected{% endif %}>{{ id }}</option>{% endfor %}</select></div>{% endfor %}<button>Compare variants</button></form>{% endif %}
 <p>Before and After indicate input direction, not necessarily chronology. Only combinations rankable in both variants are compared. Ranks are recomputed over this common population and may differ from standalone ranks.</p>

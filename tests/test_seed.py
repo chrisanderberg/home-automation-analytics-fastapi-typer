@@ -75,9 +75,11 @@ def test_concurrent_registrations_cannot_share_controls(database_url: str) -> No
                 'submissions': []}]})
             return int(response.status_code)
     with ThreadPoolExecutor(max_workers=2) as executor:
-        assert sorted(executor.map(register, ['first', 'second'])) == [200, 409]
+        outcomes = dict(zip(('first', 'second'), executor.map(register, ['first', 'second']), strict=True))
+        assert sorted(outcomes.values()) == [200, 409]
     with TestClient(create_app(database_url)) as client:
-        assert sorted(client.get(f'/seeds/{scenario}/1').status_code for scenario in ('first', 'second')) == [200, 404]
+        for scenario, status in outcomes.items():
+            assert client.get(f'/seeds/{scenario}/1').status_code == (200 if status == 200 else 404)
         assert len(client.get('/controls').json()) == 1
 
 

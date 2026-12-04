@@ -1,4 +1,10 @@
-"""Persist cumulative evidence and successful submission keys."""
+"""Persist cumulative evidence and successful submission keys.
+
+This is the fresh schema for the unused prototype. The approved real-data
+readiness spec explicitly rejects migration/backfill of the earlier development
+payload-retaining schema. Discard those development databases rather than
+upgrading them; future real-data revisions must use forward migrations.
+"""
 from alembic import op
 import sqlalchemy as sa
 

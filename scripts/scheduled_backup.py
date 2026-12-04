@@ -46,6 +46,11 @@ def main(argv: list[str] | None = None) -> int:
             artifact = create_backup(directory)
             destination = directory / (args.operation + '-' + now.strftime('%Y%m%dT%H%M%S%f') + '.dump')
             artifact.rename(destination)
+            directory_fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                os.fsync(directory_fd)
+            finally:
+                os.close(directory_fd)
             assignments = f"last_success='{now.isoformat()}', failed=false"
             if args.operation == 'daily':
                 assignments += f", daily_date='{now.date().isoformat()}'"

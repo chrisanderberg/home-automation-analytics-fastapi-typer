@@ -109,9 +109,13 @@ def test_narrow_details_preserve_wide_unicode_identifiers(tmp_path: Path) -> Non
                                 env={'COLUMNS': '32'})
     assert result.exit_code == 0
     details = result.stdout.split('Details\n')[1]
-    for table in details.split('┏')[1:]:
+    tables = details.split('┏')[1:]
+    expected = ['1', '0.000000', '100.000000', '9223372036854775807', '100', '2', '0']
+    assert len(tables) == len(expected)
+    for table, value in zip(tables, expected, strict=True):
         rows = [[cell.strip() for cell in line.split('│')[1:-1]]
                 for line in table.splitlines() if line.startswith('│')]
         assert ''.join(row[0] for row in rows) == '漢字'
         assert ''.join(row[1] for row in rows) == '条件'
+        assert ''.join(row[2] for row in rows) == value
     assert '9223372036854775807' in details

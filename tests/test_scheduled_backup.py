@@ -5,6 +5,7 @@ from pathlib import Path
 import subprocess
 import shutil
 import sys
+import warnings
 from uuid import uuid4
 
 
@@ -18,8 +19,12 @@ def test_daily_schedule(tmp_path: Path) -> None:
                POSTGRES_PASSWORD='disposable', HAA_PORT=port, HAA_BACKUP_DIRECTORY=str(tmp_path))
     def compose(*args: str, cleanup: bool = False) -> None:
         result = subprocess.run(['docker', 'compose', *args], env=env, capture_output=True, text=True)
-        if not cleanup:
-            assert result.returncode == 0, result.stdout + result.stderr
+        if result.returncode:
+            message = env['COMPOSE_PROJECT_NAME'] + ': ' + result.stdout + result.stderr
+            if cleanup and sys.exc_info()[0] is not None:
+                warnings.warn('Compose teardown failed: ' + message, stacklevel=2)
+            else:
+                raise AssertionError(message)
     def command(*args: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run([sys.executable, 'scripts/scheduled_backup.py', *args],
                               env=env, capture_output=True, text=True)

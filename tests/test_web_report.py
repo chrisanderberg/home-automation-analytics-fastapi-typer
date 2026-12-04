@@ -172,6 +172,11 @@ def test_comparison_ties_movement_and_selection_errors(live_service: str, tmp_pa
         ]:
             page.goto(live_service + '/reports?' + query)
             assert message in page.inner_text('main')
+            if query == 'control=room&mode=compare&before=a&after=unknown':
+                page.get_by_label('Before', exact=True).select_option('a')
+                page.get_by_label('After', exact=True).select_option('b')
+                page.get_by_role('button', name='Compare variants').click()
+                assert page.get_by_role('table', name='Comparison ranks').is_visible()
         browser.close()
 
 
@@ -479,7 +484,12 @@ def test_layout_values_remain_exposed_by_keyboard(live_service: str, tmp_path: P
                     for region in page.get_by_role('region').all():
                         if not region.is_visible():
                             continue
-                        region.focus()
+                        page.get_by_role('link').first.focus()
+                        for _ in range(100):
+                            page.keyboard.press('Tab')
+                            if region.evaluate('(e) => e === document.activeElement'):
+                                break
+                        assert region.evaluate('(e) => e === document.activeElement')
                         page.keyboard.press('ArrowRight')
                         if region.evaluate('(e) => e.scrollWidth > e.clientWidth'):
                             page.wait_for_function('(e) => e.scrollLeft > 0', arg=region.element_handle())

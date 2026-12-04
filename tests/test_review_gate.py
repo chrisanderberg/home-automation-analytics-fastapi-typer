@@ -9,7 +9,13 @@ import pytest
 
 
 @pytest.fixture
-def repository(tmp_path: Path) -> Path:
+def repository(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    for variable in ('GIT_CONFIG_GLOBAL', 'GIT_CONFIG_SYSTEM'):
+        config = tmp_path / variable
+        config.write_text('')
+        monkeypatch.setenv(variable, str(config))
+    external = tmp_path / 'external-rules.md'
+    external.write_text('External review instructions.\n')
     root = tmp_path / 'repo'
     root.mkdir()
     (root / 'scripts').mkdir()
@@ -26,7 +32,7 @@ def repository(tmp_path: Path) -> Path:
     (root / 'app.txt').write_text('Change\n')
     git(root, 'add', '.')
     git(root, 'commit', '-qm', 'Implementation')
-    assert gate(root, 'start', '--base', base, '--config', 'rules.md').returncode == 0
+    assert gate(root, 'start', '--base', base, '--config', 'rules.md', str(external)).returncode == 0
     return root
 
 
@@ -113,3 +119,13 @@ def test_active_default_hooks_are_preserved(repository: Path) -> None:
                             capture_output=True, text=True)
     assert result.returncode == 1
     assert hook.exists()
+
+
+def test_external_context_change_invalidates_same_revision(repository: Path) -> None:
+    assert gate(repository, 'run', env=reviewer(repository, [success()])).returncode == 0
+    head = git(repository, 'rev-parse', 'HEAD')
+    (repository.parent / 'external-rules.md').write_text('Changed external review instructions.\n')
+    assert git(repository, 'rev-parse', 'HEAD') == head
+    assert git(repository, 'status', '--porcelain') == ''
+    result = gate(repository, 'check')
+    assert result.returncode == 1 and 'stale' in result.stderr
