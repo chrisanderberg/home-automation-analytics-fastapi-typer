@@ -1,4 +1,8 @@
-"""Run CodeRabbit and verify local completion evidence for the current Git tree."""
+"""Verify warning-free CodeRabbit completion for the current Git tree.
+
+Only outcome=completed with zero findings qualifies. Warning-level completions
+remain blocked even if the CLI reports no unreviewed files.
+"""
 import argparse
 import hashlib
 import json
@@ -119,7 +123,7 @@ def main() -> int:
         if head != git('rev-parse', 'HEAD') or instructions != context(plan['config']):
             raise ValueError('Repository or review context changed during the run; rerun.')
         if result.returncode != 0 or not completed_clean(log):
-            raise ValueError(f'Review incomplete or findings remain. Output: {log}')
+            raise ValueError(f'Review requires warning-free outcome=completed and zero findings. Output: {log}')
         write(receipt_path, {'base': base, 'head': head, 'tree': tree,
                             'instructions': instructions, 'findings': 0,
                             'command': command, 'log': log.name,

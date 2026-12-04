@@ -28,7 +28,6 @@ def main(argv: list[str] | None = None) -> int:
     # Serialize the timer and manual operation even when the destination is unavailable.
     with Path('.backup-operation.lock').open('w') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        unpublished: Path | None = None
         try:
             state = json.loads(query('SELECT row_to_json(backup_status) FROM backup_status'))
             if args.operation == 'verify-upgrade':
@@ -45,17 +44,14 @@ def main(argv: list[str] | None = None) -> int:
             if args.operation == 'daily' and state['daily_date'] and state['daily_date'] >= now.date().isoformat():
                 return 0
             artifact = create_backup(directory)
-            unpublished = artifact
             destination = directory / (args.operation + '-' + now.strftime('%Y%m%dT%H%M%S%f') + '.dump')
             artifact.rename(destination)
-            unpublished = destination
             assignments = f"last_success='{now.isoformat()}', failed=false"
             if args.operation == 'daily':
                 assignments += f", daily_date='{now.date().isoformat()}'"
             elif args.operation == 'pre-upgrade':
                 assignments += f", protected='{destination.name}'"
             query('UPDATE backup_status SET ' + assignments)
-            unpublished = None
             # Only completed artifacts bearing this scheduler's names participate.
             protected = destination.name if args.operation == 'pre-upgrade' else state['protected']
             for old in sorted(directory.glob('daily-*.dump'), reverse=True)[7:]:
@@ -66,8 +62,8 @@ def main(argv: list[str] | None = None) -> int:
             print(destination)
             return 0
         except (OSError, KeyError, ValueError, subprocess.SubprocessError):
-            if unpublished is not None:
-                unpublished.unlink(missing_ok=True)
+            # A status update may have committed before its response was lost.
+            # Keep complete dumps; create_backup removes incomplete output.
             try:
                 query('UPDATE backup_status SET failed=true')
             except (OSError, subprocess.SubprocessError):

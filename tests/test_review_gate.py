@@ -76,6 +76,7 @@ def test_clean_review_and_push_then_invalidation(repository: Path) -> None:
 
 @pytest.mark.parametrize('events,code', [
     ([], 0),
+    ([{'type': 'complete', 'status': 'review_completed', 'outcome': 'completed_with_warnings', 'findings': 0}], 0),
     ([{'type': 'heartbeat', 'status': 'reviewing'}], 0),
     ([{'type': 'complete', 'status': 'review_completed', 'outcome': 'completed', 'findings': 1}], 0),
     ([{'type': 'finding'}, success()], 0),

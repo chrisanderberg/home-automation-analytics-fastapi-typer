@@ -84,6 +84,10 @@ python3 scripts/scheduled_backup.py pre-upgrade
 
 Proceed only if that command succeeds. Its latest completed artifact is protected
 from daily retention. A failed replacement leaves the previous recovery point.
+If recording backup status fails, the command retains the complete dump because
+the database may have committed before its response was lost. Treat the command
+as failed until database status and the artifact are checked; a leftover dump
+alone does not establish a successful backup operation.
 After verifying deployment health, definitions, reports, collection and nonce
 replay, explicitly release protection and remove pre-upgrade artifacts:
 

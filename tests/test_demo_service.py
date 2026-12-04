@@ -428,3 +428,44 @@ def test_manifest_key_replays_through_observation_http(live_service: str) -> Non
         assert list(csv.reader(io.StringIO(client.get(base + '/data.csv').text)))[1:] == [
             ['alpha', 'occupied', 'before-v1', '100', '100', '1', '3']]
         assert client.post('/seeds', json=manifest).status_code == 200
+
+
+def test_definition_failure_preserves_original_error(live_service: str, tmp_path: Path) -> None:
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    import threading
+
+    class FailedDefinition(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            payload = self.rfile.read(int(self.headers['Content-Length']))
+            if self.path.endswith('/models'):
+                self.send_response(503)
+                self.end_headers()
+                self.wfile.write(b'{"detail":"Synthetic definition failure"}')
+            else:
+                self.forward('POST', payload)
+
+        def do_GET(self) -> None:
+            self.forward('GET')
+
+        def forward(self, method: str, payload: bytes | None = None) -> None:
+            response = httpx.request(method, live_service + self.path, content=payload,
+                                     headers={'Content-Type': 'application/json'})
+            self.send_response(response.status_code)
+            self.end_headers()
+            self.wfile.write(response.content)
+
+        def log_message(self, format: str, *args: object) -> None:
+            pass
+
+    with ThreadingHTTPServer(('127.0.0.1', 0), FailedDefinition) as proxy:
+        thread = threading.Thread(target=proxy.serve_forever)
+        thread.start()
+        try:
+            result = command('haa-demo', 'seed', '--url', f'http://127.0.0.1:{proxy.server_port}',
+                             '--all', '--output', str(tmp_path))
+            assert result.returncode != 0
+            assert 'HTTP 503: Synthetic definition failure' in result.stderr
+            assert 'HTTP 404' not in result.stderr
+        finally:
+            proxy.shutdown()
+            thread.join(timeout=5)

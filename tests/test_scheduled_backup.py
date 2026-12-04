@@ -3,6 +3,7 @@ from datetime import datetime, timezone, timedelta
 import os
 from pathlib import Path
 import subprocess
+import shutil
 import sys
 from uuid import uuid4
 
@@ -15,8 +16,10 @@ def test_daily_schedule(tmp_path: Path) -> None:
         port = str(sock.getsockname()[1])
     env = dict(os.environ, COMPOSE_PROJECT_NAME='schedule-' + uuid4().hex,
                POSTGRES_PASSWORD='disposable', HAA_PORT=port, HAA_BACKUP_DIRECTORY=str(tmp_path))
-    def compose(*args: str) -> None:
-        subprocess.run(['docker', 'compose', *args], env=env, check=True, capture_output=True)
+    def compose(*args: str, cleanup: bool = False) -> None:
+        result = subprocess.run(['docker', 'compose', *args], env=env, capture_output=True, text=True)
+        if not cleanup:
+            assert result.returncode == 0, result.stdout + result.stderr
     def command(*args: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run([sys.executable, 'scripts/scheduled_backup.py', *args],
                               env=env, capture_output=True, text=True)
@@ -53,9 +56,31 @@ def test_daily_schedule(tmp_path: Path) -> None:
         env['HAA_BACKUP_DIRECTORY'] = str(tmp_path)
         assert command('verify-upgrade').returncode == 0
         assert not protected.exists()
-        for age, overdue in ((26 * 60 + 1, True), (26 * 60 - 1, False)):
-            at = (datetime.now(timezone.utc) - timedelta(minutes=age)).isoformat()
+        # Real PostgreSQL commits, but the caller loses the success acknowledgement.
+        docker = shutil.which('docker')
+        assert docker is not None
+        shim_directory = tmp_path / 'bin'
+        shim_directory.mkdir()
+        shim = shim_directory / 'docker'
+        shim.write_text(f'#!{sys.executable}\nimport subprocess, sys\n'
+                        f'result = subprocess.run([{docker!r}, *sys.argv[1:]])\n'
+                        'lost = any("UPDATE backup_status SET last_success=" in arg and "protected=" in arg for arg in sys.argv)\n'
+                        'sys.exit(1 if lost and result.returncode == 0 else result.returncode)\n')
+        shim.chmod(0o755)
+        env['PATH'] = str(shim_directory) + os.pathsep + os.environ['PATH']
+        try:
+            assert command('pre-upgrade', '--at', '2020-01-10T00:00:00+00:00').returncode == 1
+        finally:
+            env['PATH'] = os.environ['PATH']
+        retained = next(tmp_path.glob('pre-upgrade-*.dump'))
+        assert retained.stat().st_size > 0
+        assert command('pre-upgrade').returncode == 1
+        assert retained.exists()
+        assert command('verify-upgrade').returncode == 0
+        assert not retained.exists()
+        for age, overdue in ((26 * 60 + 5, True), (26 * 60 - 5, False)):
             assert command('verify-upgrade').returncode == 0
+            at = (datetime.now(timezone.utc) - timedelta(minutes=age)).isoformat()
             assert command('pre-upgrade', '--at', at).returncode == 0
             page = httpx.get(url).text
             assert ('Backup overdue' in page) is overdue
@@ -71,7 +96,7 @@ def test_daily_schedule(tmp_path: Path) -> None:
         env['HAA_BACKUP_DIRECTORY'] = str(tmp_path / 'missing')
         assert command('daily', '--at', '2020-01-09T12:00:00+00:00').returncode == 1
     finally:
-        compose('down', '-v')
+        compose('down', '-v', cleanup=True)
 
 
 def test_missing_docker_reports_failure_without_traceback(tmp_path: Path) -> None:

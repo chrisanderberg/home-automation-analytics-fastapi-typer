@@ -127,9 +127,11 @@ def test_counter_validation_and_variant_selection(tmp_path: Path) -> None:
             counters[index] = value
             code, output, error = compare(tmp_path, valid + 'bad,c,unused,' + ','.join(counters) + '\n')
             assert code != 0 and output == '' and 'Error:' in error
+    (tmp_path / 'evidence.csv').write_text(valid)
     for before, after in (('L', 'L'), ('unknown', 'R'), ('L', 'unknown')):
         result = CliRunner().invoke(app, ['compare', str(tmp_path / 'evidence.csv'), before, after])
         assert result.exit_code != 0 and result.stdout == ''
+        assert 'Error:' in result.stderr and 'variant' in result.stderr
 
 
 def test_comparison_columns_align(tmp_path: Path) -> None:

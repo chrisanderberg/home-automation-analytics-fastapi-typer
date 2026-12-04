@@ -3,6 +3,8 @@ import errno
 import os
 from pathlib import Path
 import pty
+import select
+import time
 import subprocess
 import sys
 
@@ -18,6 +20,9 @@ def test_terminal_headers_and_boundaries(tmp_path: Path, command: str, details: 
                       'acceptable_to_unacceptable_transitions,unacceptable_to_acceptable_transitions\n'
                       'A,c,L,1,1,1,3\nB,c,L,1,1,1,1\nA,c,R,1,1,1,3\nB,c,R,1,1,1,1\n')
     master, slave = pty.openpty()
+    process = None
+    slave_open = True
+    deadline = time.monotonic() + 30
     try:
         process = subprocess.Popen([sys.executable, '-c', 'from analytics.reporting import app; app()',
                                     command, str(source), 'L', *(['R'] if command == 'compare' else []),
@@ -25,8 +30,12 @@ def test_terminal_headers_and_boundaries(tmp_path: Path, command: str, details: 
                                    env=dict({key: value for key, value in os.environ.items() if key != 'NO_COLOR'},
                                             TERM='xterm-256color', COLORTERM='truecolor', COLUMNS=str(width)))
         os.close(slave)
+        slave_open = False
         chunks = []
         while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0 or not select.select([master], [], [], remaining)[0]:
+                raise TimeoutError('Report terminal output timed out')
             try:
                 chunk = os.read(master, 65536)
             except OSError as error:
@@ -36,9 +45,14 @@ def test_terminal_headers_and_boundaries(tmp_path: Path, command: str, details: 
             if not chunk:
                 break
             chunks.append(chunk)
-        assert process.wait(timeout=10) == 0
+        assert process.wait(timeout=max(0.001, deadline - time.monotonic())) == 0
     finally:
+        if slave_open:
+            os.close(slave)
         os.close(master)
+        if process is not None and process.poll() is None:
+            process.kill()
+            process.wait(timeout=5)
     output = b''.join(chunks).decode().replace('\r\n', '\n')
     assert '\x1b[1m' in output
     if command == 'view':

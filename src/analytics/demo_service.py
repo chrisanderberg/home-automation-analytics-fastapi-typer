@@ -91,11 +91,14 @@ def run_scenario(service: Service, scenario: Scenario, output: Path, seed: bool)
                     if definition['id'] not in existing:
                         try:
                             service.request(base + '/' + kind, definition)
-                        except ServiceError:
+                        except ServiceError as original:
                             # Another identical seed can finish this definition first.
-                            actual = json.loads(service.request(base + '/' + kind + '/' + definition['id']))
+                            try:
+                                actual = json.loads(service.request(base + '/' + kind + '/' + definition['id']))
+                            except (ServiceError, ValueError):
+                                raise original from None
                             if actual != definition:
-                                raise ServiceError(f'{kind}/{definition["id"]}: definition conflict') from None
+                                raise original from None
             for submission in control['submissions']:
                 service.request(base + '/observations', submission['payload'], submission['key'])
     state = service.state(path)

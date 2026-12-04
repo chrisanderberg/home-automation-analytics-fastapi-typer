@@ -210,6 +210,7 @@ def test_delete_confirmation_and_stale_preview(live_service: str) -> None:
             dialog = page.get_by_role('dialog')
             expect(dialog).to_contain_text('unused')
             expect(dialog).to_contain_text('models: 0')
+            expect(dialog.locator('#delete-typing')).to_be_hidden()
             expect(dialog).to_contain_text('external submissions')
             dialog.get_by_role('button', name='Cancel').click()
             assert client.get('/controls/unused').status_code == 200
