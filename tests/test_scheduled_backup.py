@@ -10,15 +10,18 @@ from uuid import uuid4
 
 
 def test_daily_schedule(tmp_path: Path) -> None:
-    import socket
     import httpx
-    with socket.socket() as sock:
-        sock.bind(('127.0.0.1', 0))
-        port = str(sock.getsockname()[1])
     env = dict(os.environ, COMPOSE_PROJECT_NAME='schedule-' + uuid4().hex,
-               POSTGRES_PASSWORD='disposable', HAA_PORT=port, HAA_BACKUP_DIRECTORY=str(tmp_path))
+               POSTGRES_PASSWORD='disposable', HAA_PORT='0', HAA_BIND_ADDRESS='127.0.0.1', HAA_BACKUP_DIRECTORY=str(tmp_path))
     def compose(*args: str, cleanup: bool = False) -> None:
-        result = subprocess.run(['docker', 'compose', *args], env=env, capture_output=True, text=True)
+        body_failed = sys.exc_info()[0] is not None
+        try:
+            result = subprocess.run(['docker', 'compose', *args], env=env, capture_output=True, text=True, timeout=180)
+        except subprocess.TimeoutExpired:
+            if cleanup and body_failed:
+                warnings.warn('Compose teardown timed out: ' + env['COMPOSE_PROJECT_NAME'], stacklevel=2)
+                return
+            raise
         if result.returncode:
             message = env['COMPOSE_PROJECT_NAME'] + ': ' + result.stdout + result.stderr
             if cleanup and sys.exc_info()[0] is not None:
@@ -27,10 +30,12 @@ def test_daily_schedule(tmp_path: Path) -> None:
                 raise AssertionError(message)
     def command(*args: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run([sys.executable, 'scripts/scheduled_backup.py', *args],
-                              env=env, capture_output=True, text=True)
+                              env=env, capture_output=True, text=True, timeout=120)
     try:
         compose('up', '-d', '--build', '--wait')
-        url = 'http://127.0.0.1:' + port + '/backup-status'
+        address = subprocess.run(['docker', 'compose', 'port', 'api', '8000'], env=env,
+                                 capture_output=True, text=True, check=True, timeout=30).stdout.strip()
+        url = 'http://' + address + '/backup-status'
         assert 'No successful backup yet' in httpx.get(url).text
         result = command('daily', '--at', '2020-01-01T00:00:00+00:00')
         assert result.returncode == 0, result.stderr
@@ -57,6 +62,9 @@ def test_daily_schedule(tmp_path: Path) -> None:
         assert protected.exists()
         compose('restart', 'db', 'api')
         compose('up', '-d', '--wait')
+        address = subprocess.run(['docker', 'compose', 'port', 'api', '8000'], env=env,
+                                 capture_output=True, text=True, check=True, timeout=30).stdout.strip()
+        url = 'http://' + address + '/backup-status'
         assert 'Backup failed' in httpx.get(url).text
         env['HAA_BACKUP_DIRECTORY'] = str(tmp_path)
         assert command('verify-upgrade').returncode == 0
@@ -90,11 +98,11 @@ def test_daily_schedule(tmp_path: Path) -> None:
             page = httpx.get(url).text
             assert ('Backup overdue' in page) is overdue
             assert 'Backup failed' not in page
-        result = subprocess.run([sys.executable, 'scripts/database_backup.py', 'backup'], env=env, capture_output=True, text=True)
+        result = subprocess.run([sys.executable, 'scripts/database_backup.py', 'backup'], env=env, capture_output=True, text=True, timeout=120)
         assert result.returncode == 0
         assert 'Backup overdue' not in httpx.get(url).text
         env['HAA_BACKUP_DIRECTORY'] = str(tmp_path / 'missing')
-        result = subprocess.run([sys.executable, 'scripts/database_backup.py', 'backup'], env=env, capture_output=True, text=True)
+        result = subprocess.run([sys.executable, 'scripts/database_backup.py', 'backup'], env=env, capture_output=True, text=True, timeout=120)
         assert result.returncode != 0
         assert 'Backup failed' in httpx.get(url).text
         assert not list(tmp_path.glob('.incomplete-*'))

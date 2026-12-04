@@ -95,6 +95,9 @@ def test_overflow_rolls_back_all_counters_and_key(database_url: str, field: str)
         body[field] = 0
         assert client.post('/controls/room/observations', json=body,
                            headers={'Idempotency-Key': 'overflow'}).status_code == 204
+        final = rows(client)[0]
+        for counter in FIELDS:
+            assert int(final[counter]) == int(before[0][counter]) + (counter != field)
 
 
 def test_control_ownership_and_retry_after_unknown_dimension(database_url: str) -> None:

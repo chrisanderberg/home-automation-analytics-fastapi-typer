@@ -10,6 +10,9 @@ import pytest
 
 @pytest.fixture
 def repository(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    for variable in list(os.environ):
+        if variable.startswith('GIT_'):
+            monkeypatch.delenv(variable)
     for variable in ('GIT_CONFIG_GLOBAL', 'GIT_CONFIG_SYSTEM'):
         config = tmp_path / variable
         config.write_text('')

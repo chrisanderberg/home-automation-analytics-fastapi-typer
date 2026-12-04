@@ -18,7 +18,7 @@ def live_service(database_url: str) -> Iterator[str]:
     with socket.socket() as sock:
         sock.bind(('127.0.0.1', 0))
         server = uvicorn.Server(uvicorn.Config(create_app(database_url), log_level='error'))
-        thread = threading.Thread(target=server.run, kwargs={'sockets': [sock]})
+        thread = threading.Thread(target=server.run, kwargs={'sockets': [sock]}, daemon=True)
         thread.start()
         try:
             deadline = time.monotonic() + 10
@@ -30,6 +30,7 @@ def live_service(database_url: str) -> Iterator[str]:
         finally:
             server.should_exit = True
             thread.join(timeout=10)
+            assert not thread.is_alive(), 'Test HTTP server did not stop'
 
 
 def test_select_and_restore_empty_variant(live_service: str) -> None:

@@ -131,3 +131,6 @@ def test_one_direction_rank_and_unrankable_are_distinct(tmp_path: Path, command:
     cells = re.findall(r'\x1b\[38;2;([\d;]+)m *(\d+)!? *\x1b\[0m', output)
     assert cells == [('255;255;0', '1')] * (2 if command == 'view' else 4)
     assert 'one' in output.lower()
+    plain = re.sub(r'\x1b\[[0-9;]*m', '', output)
+    assert any('unrankable' in line and 'no user-initiated transitions' in line
+               for line in plain.splitlines())

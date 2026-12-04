@@ -18,6 +18,9 @@ def detail_rows(output: str) -> list[dict[str, str]]:
     details = output.split('Details\n', 1)[1]
     variant = details.splitlines()[0].removeprefix('Variant: ')
     scores, evidence = details.split('Evidence', 1)
+    header = next(line for line in scores.splitlines() if line.startswith('┃'))
+    assert [cell.strip() for cell in header.split('┃')[1:-1]] == [
+        'Model', 'Condition', 'Rank', 'Stationary acceptability (%)', 'Observed acceptability (%)']
     def cells(text: str) -> list[list[str]]:
         return [[cell.strip() for cell in line.split('│')[1:-1]]
                 for line in text.splitlines() if line.startswith('│')]
