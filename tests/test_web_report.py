@@ -373,14 +373,16 @@ def test_concurrent_public_writes_preserve_report_consistency(live_service: str)
         for variant in ('a', 'b'):
             submit(variant, variant)
         stop = threading.Event()
+        progressed = threading.Event()
         failures: list[Exception] = []
         def write() -> None:
             try:
-                for index in range(1000):
-                    if stop.is_set():
-                        break
+                index = 0
+                while not stop.is_set():
                     for variant in ('a', 'b'):
                         submit(variant, f'{index}-{variant}')
+                    index += 1
+                    progressed.set()
             except Exception as error:
                 failures.append(error)
         with sync_playwright() as p:
@@ -391,6 +393,8 @@ def test_concurrent_public_writes_preserve_report_consistency(live_service: str)
             observed: set[int] = set()
             try:
                 for _ in range(12):
+                    progressed.clear()
+                    assert progressed.wait(timeout=10), failures
                     page.goto(live_service + '/reports?control=concurrent&mode=compare&before=a&after=b')
                     assert page.get_by_role('table', name='Comparison ranks').locator('tbody tr').all_text_contents() == ['modelday11=']
                     for title in ('Scores', 'Evidence'):

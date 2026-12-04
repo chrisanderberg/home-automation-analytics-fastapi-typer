@@ -99,7 +99,11 @@ def test_protected_deletion_preserves_evidence_and_definitions(database_url: str
 def test_submission_racing_deletion_preserves_accepted_evidence(database_url: str, path: str, confirmed: bool) -> None:
     with TestClient(create_app(database_url)) as client:
         configure(client)
-        preview = client.post(path + "/deletion-preview").json()
+        preview = None
+        if confirmed:
+            response = client.post(path + "/deletion-preview")
+            assert response.status_code == 200
+            preview = response.json()
         barrier = Barrier(2)
 
         def submit() -> int:

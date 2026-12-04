@@ -17,8 +17,10 @@ def test_complete_workflow_and_offline_reports(database_url: str, tmp_path: Path
     env = dict(os.environ, DATABASE_URL=database_url)
 
     def operator(step: str) -> None:
-        subprocess.run([sys.executable, 'scripts/operator_workflow.py', step,
-                        '--url', base_url, '--output', str(tmp_path)], check=True, timeout=120)
+        arguments = [sys.executable, 'scripts/operator_workflow.py', step, '--output', str(tmp_path)]
+        if step in ('seed', 'verify-restart'):
+            arguments += ['--url', base_url]
+        subprocess.run(arguments, check=True, timeout=120)
 
     with (tmp_path / 'api.log').open('w') as log:
         def start() -> subprocess.Popen[str]:

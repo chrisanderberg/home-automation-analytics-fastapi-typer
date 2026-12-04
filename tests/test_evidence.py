@@ -82,11 +82,15 @@ def test_overflow_rolls_back_all_counters_and_key(database_url: str, field: str)
         assert client.post('/controls/room/observations', json=body,
                            headers={'Idempotency-Key': 'max'}).status_code == 204
         before = rows(client)
-        summary = client.get('/controls/room/ingestion-status').json()
+        status = client.get('/controls/room/ingestion-status')
+        assert status.status_code == 200
+        summary = status.json()
         assert before[0][field] == '9223372036854775807'
         assert submit(client, 'overflow', (1, 1, 1, 1)) == 409
         assert rows(client) == before
-        assert client.get('/controls/room/ingestion-status').json() == summary
+        status = client.get('/controls/room/ingestion-status')
+        assert status.status_code == 200
+        assert status.json() == summary
         body = payload((1, 1, 1, 1))
         body[field] = 0
         assert client.post('/controls/room/observations', json=body,
@@ -192,6 +196,7 @@ def test_ingestion_status(database_url: str) -> None:
         accepted = client.get(endpoint).json()
         assert accepted['latest_new_evidence_at'] is not None
         assert accepted['accepted_new_count'] == 1
+        assert accepted['duplicate_count'] == 0
         assert submit(client, 'first', (99, 0, 0, 0)) == 204
         assert client.get(endpoint).json() == dict(accepted, duplicate_count=1)
         assert submit(client, 'bad', (0, 0, 0, 0)) == 422

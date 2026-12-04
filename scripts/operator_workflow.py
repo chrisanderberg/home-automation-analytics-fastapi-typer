@@ -66,9 +66,11 @@ def verify_restart(base_url: str, output: Path) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('step', choices=['seed', 'reports', 'offline', 'verify-restart'])
-    parser.add_argument('--url', required=True)
+    parser.add_argument('--url')
     parser.add_argument('--output', type=Path, default=Path('workflow-output'))
     args = parser.parse_args()
+    if args.step in ('seed', 'verify-restart') and not args.url:
+        parser.error('--url is required for seed and verify-restart')
     if args.step == 'seed':
         seed(args.url, args.output)
     elif args.step == 'verify-restart':

@@ -70,7 +70,7 @@ def main(argv: list[str] | None = None) -> int:
                 unpublished.unlink(missing_ok=True)
             try:
                 query('UPDATE backup_status SET failed=true')
-            except subprocess.SubprocessError:
+            except (OSError, subprocess.SubprocessError):
                 pass
             print('Backup failed. Check database and configured directory availability.', file=sys.stderr)
             return 1

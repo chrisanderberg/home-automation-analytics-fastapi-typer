@@ -72,7 +72,9 @@ The hourly timer invokes the actual daily command. A successful UTC day is
 skipped; failed days retry on the next invocation. The persistent timer catches
 a missed run after the host starts. Run all operations from the same checkout
 so its lock serializes timer and manual commands. Keep seven completed daily
-artifacts. Manual database_backup.py artifacts are outside this retention policy.
+artifacts. Manual database_backup.py artifacts are outside this retention policy. Operators
+must remove unwanted `manual-*.dump` files from the configured directory to
+keep space available for daily backups.
 
 Before changing the running revision:
 

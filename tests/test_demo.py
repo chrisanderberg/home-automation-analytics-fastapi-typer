@@ -4,7 +4,7 @@ import subprocess
 
 
 def command(*args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(args, text=True, capture_output=True,
+    return subprocess.run(args, text=True, capture_output=True, timeout=30,
                           env={**os.environ, 'COLUMNS': '240'}, check=False)
 
 
@@ -34,9 +34,9 @@ def test_generate_and_run_emitted_reports(tmp_path: Path) -> None:
         'beta,occupied,after-v1,100,100,1,3\n'
         'gamma,occupied,after-v1,100,100,1,1\n'
     )
-    assert source.read_text() == expected
+    assert source.read_text(encoding='utf-8') == expected
     assert command('haa-demo', 'generate', '--all', '--output', str(destination)).returncode == 0
-    assert source.read_text() == expected
+    assert source.read_text(encoding='utf-8') == expected
     commands = [shlex.split(line) for line in result.stdout.splitlines()
                 if line.startswith('haa-report ')]
     assert len(commands) == 3
@@ -139,8 +139,8 @@ def test_catalog_literal_report_expectations(tmp_path: Path) -> None:
                    'no user-initiated transitions', 'only one transition direction observed'):
         assert reason in report.stdout
     source = tmp_path / 'precision-v1/precision-v1-control.csv'
-    assert '9007199254740993,9007199254740992,1,1' in source.read_text()
+    assert '9007199254740993,9007199254740992,1,1' in source.read_text(encoding='utf-8')
     source = tmp_path / 'empty-v1/empty-v1-control.csv'
-    assert len(source.read_text().splitlines()) == 1
+    assert len(source.read_text(encoding='utf-8').splitlines()) == 1
     source = tmp_path / 'cli-only-v1/cli-only-v1-control.csv'
-    assert '灯,occupied,sample-v1,0,0,0,0' in source.read_text()
+    assert '灯,occupied,sample-v1,0,0,0,0' in source.read_text(encoding='utf-8')

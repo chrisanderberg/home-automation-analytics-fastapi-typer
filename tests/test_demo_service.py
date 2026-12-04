@@ -354,7 +354,7 @@ def test_complete_catalog_browser(live_service: str, tmp_path: Path) -> None:
                 assert page.get_by_label('Before', exact=True).input_value() == query['before'][0]
                 assert page.get_by_label('After', exact=True).input_value() == query['after'][0]
             if control == 'comparison-v1-control':
-                if 'mode' in query:
+                if query.get('mode', ['view']) == ['compare']:
                     assert page.get_by_role('table', name='Comparison ranks').locator('tbody tr').all_text_contents() == [
                         'boccupied21↑1', 'aoccupied12↓1']
                     assert 'excluded / occupied / After after-v1: absent' in page.inner_text('main')
@@ -363,7 +363,7 @@ def test_complete_catalog_browser(live_service: str, tmp_path: Path) -> None:
                     assert '+25.000000' in page.inner_text('main')
                 elif query['variant'] == ['before-v1']:
                     assert page.get_by_role('region', name='Ranking grid').locator('.rank').all_text_contents() == ['2', '3', '1']
-            if control == 'comparison-disjoint-v1-control' and 'mode' in query:
+            if control == 'comparison-disjoint-v1-control' and query.get('mode', ['view']) == ['compare']:
                 assert 'No common rankable population' in page.inner_text('main')
             if control in expected:
                 ranks = page.get_by_role('region', name='Ranking grid').locator('.rank')

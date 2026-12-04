@@ -72,3 +72,12 @@ def test_daily_schedule(tmp_path: Path) -> None:
         assert command('daily', '--at', '2020-01-09T12:00:00+00:00').returncode == 1
     finally:
         compose('down', '-v')
+
+
+def test_missing_docker_reports_failure_without_traceback(tmp_path: Path) -> None:
+    script = Path('scripts/scheduled_backup.py').resolve()
+    result = subprocess.run([sys.executable, str(script), 'daily'], cwd=tmp_path,
+                            env={**os.environ, 'PATH': str(tmp_path)},
+                            capture_output=True, text=True, timeout=10)
+    assert result.returncode == 1
+    assert result.stderr == 'Backup failed. Check database and configured directory availability.\n'

@@ -2,6 +2,8 @@
 import os
 import pty
 import re
+import select
+import time
 import subprocess
 from pathlib import Path
 
@@ -13,13 +15,20 @@ HEADER = ('model,condition,variant,acceptable_holding_ms,unacceptable_holding_ms
 
 def terminal(args: list[str], width: int) -> str:
     master, slave = pty.openpty()
-    process = subprocess.Popen(['haa-report', *args], stdout=slave, stderr=slave,
-                               env={**os.environ, 'TERM': 'xterm-256color',
-                                    'NO_COLOR': '', 'COLORTERM': 'truecolor', 'COLUMNS': str(width)})
-    os.close(slave)
+    process = None
     chunks = []
+    deadline = time.monotonic() + 30
     try:
+        try:
+            process = subprocess.Popen(['haa-report', *args], stdout=slave, stderr=slave,
+                                       env={**os.environ, 'TERM': 'xterm-256color',
+                                            'NO_COLOR': '', 'COLORTERM': 'truecolor', 'COLUMNS': str(width)})
+        finally:
+            os.close(slave)
         while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0 or not select.select([master], [], [], remaining)[0]:
+                raise TimeoutError('haa-report terminal output timed out')
             try:
                 chunk = os.read(master, 65536)
             except OSError:
@@ -27,10 +36,13 @@ def terminal(args: list[str], width: int) -> str:
             if not chunk:
                 break
             chunks.append(chunk)
+        assert process.wait(timeout=max(0.001, deadline - time.monotonic())) == 0
+        return b''.join(chunks).decode()
     finally:
         os.close(master)
-    assert process.wait() == 0
-    return b''.join(chunks).decode()
+        if process is not None and process.poll() is None:
+            process.kill()
+            process.wait(timeout=5)
 
 
 def colored_rows(output: str) -> list[tuple[str, list[tuple[str, str]]]]:

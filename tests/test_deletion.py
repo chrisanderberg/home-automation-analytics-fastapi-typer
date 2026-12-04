@@ -150,8 +150,10 @@ def test_evidence_scope_counters_retries_and_restart(database_url: str, kind: st
 def test_counter_submission_racing_confirm(database_url: str, kind: str) -> None:
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier
+    from psycopg.conninfo import make_conninfo
     from test_maintenance import configure, observe
-    with TestClient(create_app(database_url)) as client:
+    bounded_url = make_conninfo(database_url, options='-c statement_timeout=10000 -c lock_timeout=5000')
+    with TestClient(create_app(bounded_url)) as client:
         configure(client)
         assert observe(client) == 204
         path = '/controls/room' + ('' if kind == 'controls' else '/' + kind + '/one')
