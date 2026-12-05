@@ -52,7 +52,8 @@ def test_daily_schedule(tmp_path: Path) -> None:
         assert protected.read_bytes() == original
         for day in range(2, 10):
             assert command('daily', '--at', f'2020-01-{day:02}T00:00:00+00:00').returncode == 0
-        assert len(list(tmp_path.glob('daily-*.dump'))) == 7
+        assert sorted(path.name for path in tmp_path.glob('daily-*.dump')) == [
+            f'daily-202001{day:02}T000000000000.dump' for day in range(3, 10)]
         assert protected.exists()
         env['HAA_BACKUP_DIRECTORY'] = str(tmp_path / 'missing')
         assert command('daily', '--at', '2020-01-10T00:00:00+00:00').returncode == 1

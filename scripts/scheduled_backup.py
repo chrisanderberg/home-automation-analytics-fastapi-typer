@@ -32,9 +32,9 @@ def main(argv: list[str] | None = None) -> int:
             state = json.loads(query('SELECT row_to_json(backup_status) FROM backup_status'))
             if args.operation == 'verify-upgrade':
                 directory = Path(os.environ['HAA_BACKUP_DIRECTORY']).resolve(strict=True)
+                query('UPDATE backup_status SET protected = NULL')
                 for old in directory.glob('pre-upgrade-*.dump'):
                     old.unlink()
-                query('UPDATE backup_status SET protected = NULL')
                 return 0
             if args.operation == 'pre-upgrade' and state['protected'] and not state['failed']:
                 print('Verify the pending upgrade before replacing its recovery point.', file=sys.stderr)
