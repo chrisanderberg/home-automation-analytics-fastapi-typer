@@ -135,6 +135,7 @@ def test_catalog_literal_report_expectations(tmp_path: Path) -> None:
             assert [model, 'occupied', rank, score, '50.000000'] in rows
     source = tmp_path / 'diagnostics-v1/diagnostics-v1-control.csv'
     report = command('haa-report', 'view', str(source), 'sample-v1', '--details')
+    assert report.returncode == 0, report.stderr
     for reason in ('zero acceptable holding duration', 'zero unacceptable holding duration',
                    'no user-initiated transitions', 'only one transition direction observed'):
         assert reason in report.stdout
