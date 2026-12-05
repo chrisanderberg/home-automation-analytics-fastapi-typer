@@ -501,7 +501,17 @@ def test_layout_values_remain_exposed_by_keyboard(live_service: str, tmp_path: P
                         if region.evaluate('(e) => e.scrollWidth > e.clientWidth'):
                             page.wait_for_function('(e) => e.scrollLeft > 0', arg=region.element_handle())
                         # Each complete cell must be reachable without a sticky identifier covering it.
-                        for cell in region.locator('tbody tr').filter(has=page.get_by_role('rowheader', name=model, exact=True)).locator('td').all():
+                        rows = region.locator('tbody tr').filter(has=page.get_by_role('rowheader', name=model, exact=True))
+                        label = region.get_attribute('aria-label')
+                        expected_counts = {'Ranking grid': 1, 'Scores': 5, 'Evidence': 6,
+                                           'Comparison rankings': 4, 'Scores: compared': 8, 'Evidence: compared': 9}
+                        if label in expected_counts:
+                            assert rows.count() == 1
+                            assert rows.locator('td').count() == expected_counts[label]
+                        else:
+                            assert label in ('Scores: excluded', 'Evidence: excluded')
+                            assert rows.count() == 0
+                        for cell in rows.locator('td').all():
                             region.focus()
                             for _ in range(150):
                                 direction = cell.evaluate("""e => {

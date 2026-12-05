@@ -51,6 +51,12 @@ def test_narrow_grid_preserves_long_identifiers(tmp_path: Path) -> None:
     model_fragments = [line.split('│')[1].strip() for line in result.stdout.splitlines()
                        if line.startswith('│')]
     assert ''.join(model_fragments) == model * 3
+    conditions = []
+    for panel in result.stdout.split('┏')[1:]:
+        fragments = [line.split('┃')[2].strip() for line in panel.splitlines()
+                     if line.startswith('┃')]
+        conditions.append(''.join(fragments))
+    assert conditions == ['conditionabcdefghijk', 'otherconditionabcdefghijk', 'third']
     assert '…' not in result.stdout
 
 

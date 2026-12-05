@@ -116,13 +116,18 @@ def main() -> int:
         command = ['coderabbit', 'review', '--agent', '--fresh', '--committed',
                    '--base-commit', base, '--config', *plan['config']]
         print('Running ' + ' '.join(command), flush=True)
-        with log.open('w') as output:
-            result = subprocess.run(command, stdout=output, stderr=subprocess.STDOUT)
-        print(log.read_text(), end='')
+        with log.open('w') as output, subprocess.Popen(
+                command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1) as process:
+            assert process.stdout is not None
+            for line in process.stdout:
+                output.write(line)
+                output.flush()
+                print(line, end='', flush=True)
+            returncode = process.wait()
         clean()
         if head != git('rev-parse', 'HEAD') or instructions != context(plan['config']):
             raise ValueError('Repository or review context changed during the run; rerun.')
-        if result.returncode != 0 or not completed_clean(log):
+        if returncode != 0 or not completed_clean(log):
             raise ValueError(f'Review requires warning-free outcome=completed and zero findings. Output: {log}')
         write(receipt_path, {'base': base, 'head': head, 'tree': tree,
                             'instructions': instructions, 'findings': 0,
