@@ -40,7 +40,7 @@ def detail_rows(output: str) -> list[dict[str, str]]:
                 reasons = line[len(prefix):]
         status = 'unranked' if rank == 'N/A' else 'one_direction_only' if reasons else 'ranked'
         values = [model, condition, variant, rank, stationary, observed, *counters[2:], status, reasons]
-        records.append(dict(zip(REPORT_HEADER, ('' if value == 'N/A' else value for value in values))))
+        records.append(dict(zip(REPORT_HEADER, values)))
     return records
 
 
@@ -76,12 +76,15 @@ def test_unranked_and_one_direction_evidence(tmp_path: Path) -> None:
     assert rows[2]['reasons'].split(';') == ['zero acceptable holding duration', 'zero unacceptable holding duration', 'no user-initiated transitions']
     raw_scores = output.split('Details\n', 1)[1].split('Evidence', 1)[0]
     missing = next(line for line in raw_scores.splitlines() if line.startswith('│') and 'missing' in line)
-    assert [cell.strip() for cell in missing.split('│')[1:-1]][-1] == 'N/A'
-    assert rows[2]['observed_acceptability_pct'] == ''
+    labels = [cell.strip() for cell in next(line for line in raw_scores.splitlines() if line.startswith('┃')).split('┃')[1:-1]]
+    values = [cell.strip() for cell in missing.split('│')[1:-1]]
+    assert values[labels.index('Rank')] == 'N/A'
+    assert values[labels.index('Observed acceptability (%)')] == 'N/A'
+    assert rows[2]['observed_acceptability_pct'] == 'N/A'
     assert rows[3]['observed_acceptability_pct'] == '0.000000'
     assert rows[4]['observed_acceptability_pct'] == '50.000000'
     assert rows[5]['observed_acceptability_pct'] == '100.000000'
-    assert all(row['rank'] == row['stationary_acceptability_pct'] == '' and row['status'] == 'unranked' for row in rows[2:])
+    assert all(row['rank'] == row['stationary_acceptability_pct'] == 'N/A' and row['status'] == 'unranked' for row in rows[2:])
 
 
 def test_exact_competition_ties_and_shuffled_input(tmp_path: Path) -> None:

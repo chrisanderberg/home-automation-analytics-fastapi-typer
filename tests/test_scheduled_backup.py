@@ -6,7 +6,6 @@ import subprocess
 import shutil
 import shlex
 import sys
-import warnings
 from uuid import uuid4
 
 
@@ -15,18 +14,18 @@ def test_daily_schedule(tmp_path: Path) -> None:
     env = dict(os.environ, COMPOSE_FILE=str(Path('compose.yaml').resolve()), COMPOSE_PROJECT_NAME='schedule-' + uuid4().hex,
                POSTGRES_PASSWORD='disposable', HAA_PORT='0', HAA_BIND_ADDRESS='127.0.0.1', HAA_BACKUP_DIRECTORY=str(tmp_path))
     def compose(*args: str, cleanup: bool = False) -> None:
-        body_failed = sys.exc_info()[0] is not None
+        body_error = sys.exc_info()[1]
         try:
             result = subprocess.run(['docker', 'compose', *args], env=env, capture_output=True, text=True, timeout=180)
         except subprocess.TimeoutExpired:
-            if cleanup and body_failed:
-                warnings.warn('Compose teardown timed out: ' + env['COMPOSE_PROJECT_NAME'], stacklevel=2)
+            if cleanup and body_error is not None:
+                body_error.add_note('Compose teardown timed out: ' + env['COMPOSE_PROJECT_NAME'])
                 return
             raise
         if result.returncode:
             message = env['COMPOSE_PROJECT_NAME'] + ': ' + result.stdout + result.stderr
-            if cleanup and sys.exc_info()[0] is not None:
-                warnings.warn('Compose teardown failed: ' + message, stacklevel=2)
+            if cleanup and body_error is not None:
+                body_error.add_note('Compose teardown failed: ' + message)
             else:
                 raise AssertionError(message)
     def command(*args: str) -> subprocess.CompletedProcess[str]:
