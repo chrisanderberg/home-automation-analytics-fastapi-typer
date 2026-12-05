@@ -36,11 +36,23 @@ def main(argv: list[str] | None = None) -> int:
                     old.unlink()
                 query('UPDATE backup_status SET protected = NULL')
                 return 0
-            if args.operation == 'pre-upgrade' and state['protected']:
-                raise ValueError('Verify the pending upgrade before replacing its recovery point')
+            if args.operation == 'pre-upgrade' and state['protected'] and not state['failed']:
+                print('Verify the pending upgrade before replacing its recovery point.', file=sys.stderr)
+                return 1
             directory = Path(os.environ['HAA_BACKUP_DIRECTORY']).resolve(strict=True)
             if not directory.is_dir() or not os.access(directory, os.R_OK | os.W_OK | os.X_OK):
                 raise OSError('Backup directory unavailable')
+            if args.operation == 'pre-upgrade' and state['protected']:
+                if Path(state['protected']).name != state['protected']:
+                    raise ValueError('Invalid protected artifact name')
+                protected_artifact = directory / state['protected']
+                with protected_artifact.open('rb') as source:
+                    subprocess.run(['docker', 'compose', 'exec', '-T', 'db', 'pg_restore',
+                                    '--file=/dev/null'], stdin=source, stdout=subprocess.DEVNULL,
+                                   stderr=subprocess.DEVNULL, check=True)
+                query('UPDATE backup_status SET failed=false')
+                print(protected_artifact)
+                return 0
             if args.operation == 'daily' and not state['failed'] and state['daily_date'] and state['daily_date'] >= now.date().isoformat():
                 return 0
             artifact = create_backup(directory)

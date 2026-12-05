@@ -443,7 +443,7 @@ def test_export_cli_browser_rounded_unequal_parity(live_service: str, tmp_path: 
         source.write_text(response.text)
     env = {key: value for key, value in os.environ.items() if key not in ('DATABASE_URL', 'TEST_DATABASE_URL')}
     env['COLUMNS'] = '240'
-    cli = subprocess.run(['haa-report', 'view', str(source), 'v', '--details'], env=env, capture_output=True, text=True, check=True).stdout
+    cli = subprocess.run(['haa-report', 'view', str(source), 'v', '--details'], env=env, capture_output=True, text=True, check=True, timeout=30).stdout
     rows = [[cell.strip() for cell in line.split('│')[1:-1]] for line in cli.splitlines() if line.startswith('│')]
     assert ['Z', 'c', '1', '50.000000', '50.000000'] in rows
     assert ['A', 'c', '2', '50.000000', '50.000000'] in rows

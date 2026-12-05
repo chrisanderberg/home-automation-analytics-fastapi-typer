@@ -55,7 +55,7 @@ def test_daily_schedule(tmp_path: Path) -> None:
         assert len(list(tmp_path.glob('daily-*.dump'))) == 7
         assert protected.exists()
         env['HAA_BACKUP_DIRECTORY'] = str(tmp_path / 'missing')
-        assert command('pre-upgrade').returncode == 1
+        assert command('daily', '--at', '2020-01-10T00:00:00+00:00').returncode == 1
         page = httpx.get(url).text
         assert 'Backup failed' in page
         assert '2020-01-09T00:00:00+00:00' in page
@@ -89,6 +89,12 @@ def test_daily_schedule(tmp_path: Path) -> None:
             env['PATH'] = os.environ['PATH']
         retained = next(tmp_path.glob('pre-upgrade-*.dump'))
         assert retained.stat().st_size > 0
+        saved = retained.read_bytes()
+        retained.write_bytes(b'invalid archive')
+        assert command('pre-upgrade').returncode == 1
+        retained.write_bytes(saved)
+        assert command('pre-upgrade').returncode == 0
+        assert retained.read_bytes() == saved
         assert command('pre-upgrade').returncode == 1
         assert retained.exists()
         assert command('verify-upgrade').returncode == 0
