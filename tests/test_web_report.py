@@ -34,7 +34,7 @@ def live_service(database_url: str) -> Iterator[str]:
 
 
 def test_select_and_restore_empty_variant(live_service: str) -> None:
-    with httpx.Client(base_url=live_service) as client:
+    with httpx.Client(trust_env=False, base_url=live_service) as client:
         assert client.post('/controls', json={'id': 'room'}).status_code == 201
         assert client.post('/controls/room/variants', json={'id': 'baseline'}).status_code == 201
     with sync_playwright() as p:
@@ -56,7 +56,7 @@ def test_select_and_restore_empty_variant(live_service: str) -> None:
 
 
 def test_grid_diagnostics_colors_and_refresh(live_service: str, tmp_path: Path) -> None:
-    with httpx.Client(base_url=live_service) as client:
+    with httpx.Client(trust_env=False, base_url=live_service) as client:
         for control in ('room', 'other'):
             assert client.post('/controls', json={'id': control}).status_code == 201
         for kind, ids in [('variants', ['baseline', 'empty']), ('models', ['best', 'tie', 'low', 'invalid', 'unused']), ('conditions', ['day', 'night', 'unused'])]:
@@ -100,7 +100,7 @@ def test_grid_diagnostics_colors_and_refresh(live_service: str, tmp_path: Path) 
 
 
 def test_compact_common_population(live_service: str) -> None:
-    with httpx.Client(base_url=live_service) as client:
+    with httpx.Client(trust_env=False, base_url=live_service) as client:
         client.post('/controls', json={'id': 'room'})
         for kind, ids in [('variants', ['a', 'b']), ('models', ['x', 'y', 'z']), ('conditions', ['day'])]:
             for identifier in ids:
@@ -119,7 +119,7 @@ def test_compact_common_population(live_service: str) -> None:
 
 
 def test_comparison_ties_movement_and_selection_errors(live_service: str, tmp_path: Path) -> None:
-    with httpx.Client(base_url=live_service) as client:
+    with httpx.Client(trust_env=False, base_url=live_service) as client:
         for control in ('room', 'other'):
             assert client.post('/controls', json={'id': control}).status_code == 201
         for kind, ids in [('variants', ['a', 'b', 'empty']), ('models', ['w', 'x', 'y', 'z', 'invalid']), ('conditions', ['day'])]:
@@ -182,7 +182,7 @@ def test_comparison_ties_movement_and_selection_errors(live_service: str, tmp_pa
 
 
 def test_comparison_boundary_warnings_and_fresh_snapshot(live_service: str) -> None:
-    with httpx.Client(base_url=live_service) as client:
+    with httpx.Client(trust_env=False, base_url=live_service) as client:
         assert client.post('/controls', json={'id': 'room'}).status_code == 201
         for kind, ids in [('variants', ['a', 'b']), ('models', ['x']), ('conditions', ['day'])]:
             for identifier in ids:
@@ -212,7 +212,7 @@ def test_comparison_boundary_warnings_and_fresh_snapshot(live_service: str) -> N
 def test_details_keep_exact_snapshot_and_scroll(live_service: str, tmp_path: Path) -> None:
     model = 'model-' + 'long-identifier-' * 8
     fields = ['acceptable_holding_ms', 'unacceptable_holding_ms', 'acceptable_to_unacceptable_transitions', 'unacceptable_to_acceptable_transitions']
-    with httpx.Client(base_url=live_service) as client:
+    with httpx.Client(trust_env=False, base_url=live_service) as client:
         assert client.post('/controls', json={'id': 'details'}).status_code == 201
         for kind, ids in [('variants', ['baseline']), ('models', [model, 'zero', 'invalid', 'partial', 'unused']), ('conditions', ['day'])]:
             for identifier in ids:
@@ -273,7 +273,7 @@ def test_details_keep_exact_snapshot_and_scroll(live_service: str, tmp_path: Pat
 
 def test_paired_evidence_snapshot_and_exclusions(live_service: str, tmp_path: Path) -> None:
     fields = ['acceptable_holding_ms', 'unacceptable_holding_ms', 'acceptable_to_unacceptable_transitions', 'unacceptable_to_acceptable_transitions']
-    with httpx.Client(base_url=live_service) as client:
+    with httpx.Client(trust_env=False, base_url=live_service) as client:
         assert client.post('/controls', json={'id': 'paired'}).status_code == 201
         for kind, ids in [('variants', ['before', 'after', 'empty']), ('models', ['large', 'excluded']), ('conditions', ['day'])]:
             for identifier in ids:
@@ -333,7 +333,7 @@ def test_paired_evidence_snapshot_and_exclusions(live_service: str, tmp_path: Pa
     ([1], [(1, '255, 255, 0')]),
 ])
 def test_browser_midpoint_associations(live_service: str, values: list[int], expected: list[tuple[int, str]]) -> None:
-    with httpx.Client(base_url=live_service) as client:
+    with httpx.Client(trust_env=False, base_url=live_service) as client:
         assert client.post('/controls', json={'id': 'matrix'}).status_code == 201
         for kind, identifiers in [('variants', ['a', 'b']), ('conditions', ['day']), ('models', [f'm{i}' for i in range(len(values))])]:
             for identifier in identifiers:
@@ -369,7 +369,7 @@ def test_browser_midpoint_associations(live_service: str, values: list[int], exp
 
 def test_concurrent_public_writes_preserve_report_consistency(live_service: str) -> None:
     # Variant parity distinguishes columns; a holding-duration offset makes scores change.
-    with httpx.Client(base_url=live_service) as client:
+    with httpx.Client(trust_env=False, base_url=live_service) as client:
         assert client.post('/controls', json={'id': 'concurrent'}).status_code == 201
         for kind, identifiers in [('variants', ['a', 'b']), ('models', ['model']), ('conditions', ['day'])]:
             for identifier in identifiers:
@@ -430,7 +430,7 @@ def test_export_cli_browser_rounded_unequal_parity(live_service: str, tmp_path: 
     import os
     import subprocess
 
-    with httpx.Client(base_url=live_service) as client:
+    with httpx.Client(trust_env=False, base_url=live_service) as client:
         assert client.post('/controls', json={'id': 'precision'}).status_code == 201
         for kind, identifiers in [('variants', ['v']), ('models', ['A', 'Z']), ('conditions', ['c'])]:
             for identifier in identifiers:
@@ -464,7 +464,7 @@ def test_export_cli_browser_rounded_unequal_parity(live_service: str, tmp_path: 
 
 def test_layout_values_remain_exposed_by_keyboard(live_service: str, tmp_path: Path) -> None:
     model = 'model-' + 'identifier-' * 10
-    with httpx.Client(base_url=live_service) as client:
+    with httpx.Client(trust_env=False, base_url=live_service) as client:
         assert client.post('/controls', json={'id': 'layout'}).status_code == 201
         for kind, identifiers in [('variants', ['before', 'after']), ('models', [model, 'invalid']), ('conditions', ['day'])]:
             for identifier in identifiers:
@@ -479,11 +479,16 @@ def test_layout_values_remain_exposed_by_keyboard(live_service: str, tmp_path: P
             for width in (1440, 375, 240):
                 page.set_viewport_size({'width': width, 'height': 900})
                 page.goto(live_service + '/reports?control=layout&' + query)
+                assert page.locator('details[open]').count() == 0
                 for state in ('closed', 'open'):
                     if state == 'open':
                         for title in ('Scores', 'Evidence'):
                             page.get_by_text(title, exact=True).focus()
                             page.keyboard.press('Enter')
+                        assert page.locator('details[open]').count() == 2
+                        for title in ('Scores', 'Evidence'):
+                            detail_label = title if mode == 'single' else title + ': compared'
+                            assert page.get_by_role('region', name=detail_label, exact=True).is_visible()
                     page.screenshot(path=tmp_path / f'{mode}-{width}-{state}.png', full_page=True)
                     assert all(item.is_visible() for item in page.locator('section > ul').all())
                     assert 'zero acceptable holding duration' in page.inner_text('main')

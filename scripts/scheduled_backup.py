@@ -32,11 +32,11 @@ def main(argv: list[str] | None = None) -> int:
             state = json.loads(query('SELECT row_to_json(backup_status) FROM backup_status'))
             if args.operation == 'verify-upgrade':
                 directory = Path(os.environ['HAA_BACKUP_DIRECTORY']).resolve(strict=True)
-                query('UPDATE backup_status SET protected = NULL')
+                query('UPDATE backup_status SET protected = NULL, protected_pending=false')
                 for old in directory.glob('pre-upgrade-*.dump'):
                     old.unlink()
                 return 0
-            if args.operation == 'pre-upgrade' and state['protected'] and not state['failed']:
+            if args.operation == 'pre-upgrade' and state['protected'] and not state['protected_pending']:
                 print('Verify the pending upgrade before replacing its recovery point.', file=sys.stderr)
                 return 1
             directory = Path(os.environ['HAA_BACKUP_DIRECTORY']).resolve(strict=True)
@@ -50,7 +50,7 @@ def main(argv: list[str] | None = None) -> int:
                     subprocess.run(['docker', 'compose', 'exec', '-T', 'db', 'pg_restore',
                                     '--file=/dev/null'], stdin=source, stdout=subprocess.DEVNULL,
                                    stderr=subprocess.DEVNULL, check=True)
-                query('UPDATE backup_status SET failed=false')
+                query('UPDATE backup_status SET failed=false, protected_pending=false')
                 print(protected_artifact)
                 return 0
             if args.operation == 'daily' and not state['failed'] and state['daily_date'] and state['daily_date'] >= now.date().isoformat():
@@ -67,7 +67,7 @@ def main(argv: list[str] | None = None) -> int:
             if args.operation == 'daily':
                 assignments += f", daily_date='{now.date().isoformat()}'"
             elif args.operation == 'pre-upgrade':
-                assignments += f", protected='{destination.name}'"
+                assignments += f", protected='{destination.name}', protected_pending=true"
             query('UPDATE backup_status SET ' + assignments)
             # Only completed artifacts bearing this scheduler's names participate.
             protected = destination.name if args.operation == 'pre-upgrade' else state['protected']
@@ -76,13 +76,16 @@ def main(argv: list[str] | None = None) -> int:
             for old in directory.glob('pre-upgrade-*.dump'):
                 if old.name != protected:
                     old.unlink()
+            if args.operation == 'pre-upgrade':
+                query('UPDATE backup_status SET protected_pending=false')
             print(destination)
             return 0
         except (OSError, KeyError, ValueError, subprocess.SubprocessError):
             # A status update may have committed before its response was lost.
             # Keep complete dumps; create_backup removes incomplete output.
             try:
-                query('UPDATE backup_status SET failed=true')
+                query('UPDATE backup_status SET failed=true' +
+                      (', protected_pending=(protected IS NOT NULL)' if args.operation == 'pre-upgrade' else ''))
             except (OSError, subprocess.SubprocessError):
                 pass
             print('Backup failed. Check database and configured directory availability.', file=sys.stderr)

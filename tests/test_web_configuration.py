@@ -18,14 +18,14 @@ def test_create_and_browse_control(live_service: str) -> None:
         expect(page.get_by_role('heading', name='room', exact=True)).to_be_visible()
         page.reload()
         expect(page.get_by_role('definition').filter(has_text='Lighting comparison')).to_be_visible()
-        with httpx.Client(base_url=live_service) as client:
+        with httpx.Client(trust_env=False, base_url=live_service) as client:
             assert client.get('/controls').json() == [
                 {'id': 'room', 'name': 'Living room', 'description': 'Lighting comparison'}]
         browser.close()
 
 
 def test_validation_copy_and_report_navigation(live_service: str) -> None:
-    with httpx.Client(base_url=live_service) as client:
+    with httpx.Client(trust_env=False, base_url=live_service) as client:
         assert client.post('/controls', json={'id': 'existing'}).status_code == 201
     with sync_playwright() as p:
         browser = p.chromium.launch()
@@ -47,7 +47,7 @@ def test_validation_copy_and_report_navigation(live_service: str) -> None:
         identifier.fill('empty')
         page.get_by_role('button', name='Create control').click()
         expect(page.get_by_role('heading', name='empty', exact=True)).to_be_visible()
-        with httpx.Client(base_url=live_service) as client:
+        with httpx.Client(trust_env=False, base_url=live_service) as client:
             assert client.get('/controls').json() == [
                 {'id': 'empty', 'name': None, 'description': None},
                 {'id': 'existing', 'name': None, 'description': None}]
@@ -73,7 +73,7 @@ def test_configuration_survives_service_restart(database_url: str) -> None:
 
 
 def test_create_and_browse_children(live_service: str) -> None:
-    with httpx.Client(base_url=live_service) as client:
+    with httpx.Client(trust_env=False, base_url=live_service) as client:
         client.post('/controls', json={'id': 'room'})
     with sync_playwright() as p:
         browser = p.chromium.launch()
@@ -100,7 +100,7 @@ def test_create_and_browse_children(live_service: str) -> None:
 
 
 def test_child_validation_and_missing_control(live_service: str) -> None:
-    with httpx.Client(base_url=live_service) as client:
+    with httpx.Client(trust_env=False, base_url=live_service) as client:
         client.post('/controls', json={'id': 'room'})
     with sync_playwright() as p:
         browser = p.chromium.launch()
@@ -117,7 +117,7 @@ def test_child_validation_and_missing_control(live_service: str) -> None:
         identifier.fill('shared')
         section.get_by_role('button', name='Create model', exact=True).click()
         expect(section.locator('form[data-endpoint]').get_by_role('alert')).to_contain_text('Choose a different identifier')
-        with httpx.Client(base_url=live_service) as client:
+        with httpx.Client(trust_env=False, base_url=live_service) as client:
             assert client.delete('/controls/room/models/shared').status_code == 204
             assert client.delete('/controls/room').status_code == 204
         identifier.fill('new')
@@ -130,7 +130,7 @@ def test_child_validation_and_missing_control(live_service: str) -> None:
 
 
 def test_edit_and_clear_metadata(live_service: str) -> None:
-    with httpx.Client(base_url=live_service) as client:
+    with httpx.Client(trust_env=False, base_url=live_service) as client:
         client.post('/controls', json={'id': 'room'})
         for kind in ('models', 'conditions', 'variants'):
             client.post(f'/controls/room/{kind}', json={'id': 'one'})
@@ -153,7 +153,7 @@ def test_edit_and_clear_metadata(live_service: str) -> None:
                 page.reload()
                 expect(form.get_by_label('Edit name', exact=True)).to_have_value(name)
                 expect(form.get_by_label('Edit description', exact=True)).to_have_value(description)
-                with httpx.Client(base_url=live_service) as client:
+                with httpx.Client(trust_env=False, base_url=live_service) as client:
                     assert client.get(path).json() == {
                         'id': path.rsplit('/', 1)[1], 'name': name or None,
                         'description': description or None}
@@ -161,7 +161,7 @@ def test_edit_and_clear_metadata(live_service: str) -> None:
 
 
 def test_edit_missing_definition_feedback(live_service: str) -> None:
-    with httpx.Client(base_url=live_service) as client:
+    with httpx.Client(trust_env=False, base_url=live_service) as client:
         assert client.post('/controls', json={'id': 'room'}).status_code == 201
         with sync_playwright() as p:
             browser = p.chromium.launch()
@@ -178,7 +178,7 @@ def test_edit_missing_definition_feedback(live_service: str) -> None:
 
 
 def test_seed_metadata_warning_and_allowed_edit(live_service: str) -> None:
-    with httpx.Client(base_url=live_service) as client:
+    with httpx.Client(trust_env=False, base_url=live_service) as client:
         assert client.post('/seeds', json={
             'scenario': 'example', 'version': 1, 'controls': [{
                 'definition': {'id': 'seed-room'}, 'models': [], 'conditions': [],
@@ -201,7 +201,7 @@ def test_seed_metadata_warning_and_allowed_edit(live_service: str) -> None:
 
 
 def test_delete_confirmation_and_stale_preview(live_service: str) -> None:
-    with httpx.Client(base_url=live_service) as client:
+    with httpx.Client(trust_env=False, base_url=live_service) as client:
         client.post('/controls', json={'id': 'unused'})
         with sync_playwright() as p:
             browser = p.chromium.launch()
@@ -233,7 +233,7 @@ def test_delete_confirmation_and_stale_preview(live_service: str) -> None:
 
 
 def test_delete_children_and_protected_control(live_service: str) -> None:
-    with httpx.Client(base_url=live_service) as client:
+    with httpx.Client(trust_env=False, base_url=live_service) as client:
         client.post('/controls', json={'id': 'room'})
         for kind in ('models', 'conditions', 'variants'):
             client.post('/controls/room/' + kind, json={'id': 'spare'})
@@ -260,7 +260,7 @@ def test_delete_children_and_protected_control(live_service: str) -> None:
 
 def test_evidence_deletion_requires_typed_confirmation(live_service: str) -> None:
     from test_maintenance import configure, observe
-    with httpx.Client(base_url=live_service) as client:
+    with httpx.Client(trust_env=False, base_url=live_service) as client:
         configure(client)
         observe(client)
         with sync_playwright() as p:
@@ -296,7 +296,7 @@ def test_evidence_deletion_requires_typed_confirmation(live_service: str) -> Non
 
 
 def test_description_leading_newline_survives_name_edit(live_service: str) -> None:
-    with httpx.Client(base_url=live_service) as client:
+    with httpx.Client(trust_env=False, base_url=live_service) as client:
         client.post('/controls', json={'id': 'newline', 'description': '\nOriginal'})
         with sync_playwright() as p:
             browser = p.chromium.launch()
@@ -323,7 +323,7 @@ def test_configuration_requires_javascript(live_service: str) -> None:
 
 
 def test_confirmation_cannot_be_dismissed_while_pending(live_service: str) -> None:
-    with httpx.Client(base_url=live_service) as client:
+    with httpx.Client(trust_env=False, base_url=live_service) as client:
         client.post('/controls', json={'id': 'pending'})
         with sync_playwright() as p:
             browser = p.chromium.launch()
@@ -349,7 +349,7 @@ def test_confirmation_cannot_be_dismissed_while_pending(live_service: str) -> No
 
 
 def test_cancelled_preview_cannot_replace_new_dialog(live_service: str) -> None:
-    with httpx.Client(base_url=live_service) as client:
+    with httpx.Client(trust_env=False, base_url=live_service) as client:
         client.post('/controls', json={'id': 'stale'})
         client.post('/controls/stale/models', json={'id': 'child'})
         with sync_playwright() as p:
@@ -385,7 +385,7 @@ def test_cancelled_preview_cannot_replace_new_dialog(live_service: str) -> None:
 def test_ingestion_summary_in_browser(live_service: str) -> None:
     from test_evidence import setup, submit
 
-    with httpx.Client(base_url=live_service) as client:
+    with httpx.Client(trust_env=False, base_url=live_service) as client:
         setup(client)
         with sync_playwright() as p:
             browser = p.chromium.launch()

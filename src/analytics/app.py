@@ -27,6 +27,8 @@ def create_app(database_url: str | None = None) -> FastAPI:
         message = ('Latest successful backup: ' + last.isoformat()
                    if last else 'No successful backup yet')
         message = '<p>' + message + '</p>'
+        if state['protected_pending']:
+            message += '<p role="alert">Pre-upgrade backup requires recovery. Rerun the pre-upgrade command before upgrading.</p>'
         if state['failed']:
             message += '<p role="alert">Backup failed. Check database and configured directory availability.</p>'
         if datetime.now(timezone.utc) - (last or state['created_at']) > timedelta(hours=26):

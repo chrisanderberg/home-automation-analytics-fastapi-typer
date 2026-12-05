@@ -96,7 +96,16 @@ def test_protected_deletion_preserves_evidence_and_definitions(database_url: str
 
 @pytest.mark.parametrize('confirmed', [False, True])
 @pytest.mark.parametrize('path', PATHS)
-def test_submission_racing_deletion_preserves_accepted_evidence(database_url: str, path: str, confirmed: bool) -> None:
+def test_submission_racing_deletion_preserves_accepted_evidence(database_url: str, path: str, confirmed: bool, request: pytest.FixtureRequest) -> None:
+    import os
+    import subprocess
+    import sys
+    if os.environ.get('HAA_MAINTENANCE_RACE_CHILD') != '1':
+        result = subprocess.run([sys.executable, '-m', 'pytest', '-q', request.node.nodeid],
+                                env={**os.environ, 'HAA_MAINTENANCE_RACE_CHILD': '1'},
+                                capture_output=True, text=True, timeout=45)
+        assert result.returncode == 0, result.stdout + result.stderr
+        return
     with TestClient(create_app(database_url)) as client:
         configure(client)
         preview = None

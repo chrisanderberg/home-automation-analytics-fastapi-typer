@@ -238,3 +238,15 @@ def test_duplicate_retry_does_not_invalidate_control_preview(database_url: str) 
         assert observe(client) == 204
         preview = response.json()
         assert client.post('/controls/room/deletion-confirm', json=preview).status_code == 204
+
+
+@pytest.mark.parametrize('kind', ['models', 'conditions', 'variants'])
+def test_preview_cannot_cross_control_scope(database_url: str, kind: str) -> None:
+    with TestClient(create_app(database_url)) as client:
+        for control in ('first', 'second'):
+            assert client.post('/controls', json={'id': control}).status_code == 201
+            assert client.post(f'/controls/{control}/{kind}', json={'id': 'same'}).status_code == 201
+        response = client.post(f'/controls/first/{kind}/same/deletion-preview')
+        assert response.status_code == 200
+        assert client.post(f'/controls/second/{kind}/same/deletion-confirm', json=response.json()).status_code == 409
+        assert client.get(f'/controls/second/{kind}/same').status_code == 200

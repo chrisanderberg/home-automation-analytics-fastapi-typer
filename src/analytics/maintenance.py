@@ -61,7 +61,7 @@ def deletion_state(connection: psycopg.Connection[Any], control: str, kind: str,
     if row is None:
         raise HTTPException(404, 'Unknown definition')
     children = {}
-    state = [row]
+    state = [control, row]
     if kind == 'controls':
         for child in ('models', 'conditions', 'variants'):
             rows = connection.execute(sql.SQL('SELECT * FROM {} WHERE control_id = %s ORDER BY id').format(sql.Identifier(child)), (control,)).fetchall()
@@ -71,7 +71,7 @@ def deletion_state(connection: psycopg.Connection[Any], control: str, kind: str,
     evidence = connection.execute('SELECT * FROM evidence WHERE ' + where + ' ORDER BY model, condition, variant', args).fetchall()
     state.append(evidence)
     state.append(connection.execute('SELECT count(*) FROM submissions WHERE ' + retry_where, args).fetchone())
-    return {'kind': kind, 'identifier': identifier, 'children': children, 'evidence_records': len(evidence),
+    return {'control': control, 'kind': kind, 'identifier': identifier, 'children': children, 'evidence_records': len(evidence),
             'token': hashlib.sha256(json.dumps(state, default=str).encode()).hexdigest()}
 
 

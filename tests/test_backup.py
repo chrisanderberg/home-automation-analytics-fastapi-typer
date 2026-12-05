@@ -17,7 +17,7 @@ def test_backup_restore(tmp_path: Path) -> None:
         return compose('exec', '-T', 'db', 'psql', '-U', 'analytics', '-d', 'analytics', '-Atc', statement).stdout
     try:
         compose('up', '-d', '--wait', 'db')
-        sql('CREATE TABLE backup_status (last_success timestamptz, failed boolean, daily_date date, protected text); INSERT INTO backup_status VALUES (NULL, false, NULL, NULL)')
+        sql('CREATE TABLE backup_status (last_success timestamptz, failed boolean, daily_date date, protected text, protected_pending boolean DEFAULT false); INSERT INTO backup_status VALUES (NULL, false, NULL, NULL, false)')
         sql('CREATE TABLE recovery_probe (value integer); INSERT INTO recovery_probe VALUES (42)')
         result = command('backup')
         assert result.returncode == 0, result.stderr

@@ -88,10 +88,11 @@ If recording backup status fails, the command retains the complete dump because
 the database may have committed before its response was lost. Treat the command
 as failed until database status and the artifact are checked; a leftover dump
 alone does not establish a successful backup operation. Rerun `pre-upgrade`
-after a failed attempt to validate and reuse its protected dump. This preserves
-the original success timestamp and does not create a newer recovery point. A
-missing or invalid dump still fails; a successful pending operation cannot be
-replaced until explicitly released.
+after a failed attempt to validate and reuse its protected dump. This does not
+advance the last-success timestamp or create a newer recovery point. A
+missing or invalid dump still fails. Unresolved pre-upgrade publication has its
+own persistent status and warning; routine backup success cannot clear it. A
+successful pending operation cannot be replaced until explicitly released.
 After verifying deployment health, definitions, reports, collection and nonce
 replay, explicitly release protection and remove pre-upgrade artifacts:
 
