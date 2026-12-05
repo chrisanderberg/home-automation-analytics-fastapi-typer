@@ -71,6 +71,9 @@ def test_definitions_survive_restart(database_url: str) -> None:
         for kind in ('models', 'conditions', 'variants'):
             assert client.get('/controls/room/' + kind).json() == [{
                 'id': kind + '-only', 'name': None, 'description': None}]
+            item = client.get('/controls/room/' + kind + '/' + kind + '-only')
+            assert item.status_code == 200
+            assert item.json() == {'id': kind + '-only', 'name': None, 'description': None}
 
 
 def test_unknown_collection(database_url: str) -> None:

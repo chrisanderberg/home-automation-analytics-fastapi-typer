@@ -17,9 +17,9 @@ def test_daily_schedule(tmp_path: Path) -> None:
         body_error = sys.exc_info()[1]
         try:
             result = subprocess.run(['docker', 'compose', *args], env=env, capture_output=True, text=True, timeout=180)
-        except subprocess.TimeoutExpired:
+        except (subprocess.TimeoutExpired, OSError) as error:
             if cleanup and body_error is not None:
-                body_error.add_note('Compose teardown timed out: ' + env['COMPOSE_PROJECT_NAME'])
+                body_error.add_note('Compose teardown failed for ' + env['COMPOSE_PROJECT_NAME'] + ': ' + str(error))
                 return
             raise
         if result.returncode:

@@ -47,14 +47,24 @@ def test_generate_and_run_emitted_reports(tmp_path: Path) -> None:
                 for line in output.splitlines() if line.startswith('│')]
     assert ['alpha', 'occupied', '1', '75.000000', '50.000000'] in cells(reports[0].stdout)
     assert ['beta', 'occupied', '1', '75.000000', '50.000000'] in cells(reports[1].stdout)
-    compared = cells(reports[2].stdout)
-    for row in (['alpha', 'occupied', '1', '3', '↓ 2'],
-                ['beta', 'occupied', '2', '1', '↑ 1'],
-                ['gamma', 'occupied', '3', '2', '↑ 1'],
-                ['alpha', 'occupied', '75.000000', '25.000000', '-50.000000'],
-                ['beta', 'occupied', '50.000000', '75.000000', '+25.000000'],
-                ['gamma', 'occupied', '25.000000', '50.000000', '+25.000000']):
-        assert row in compared or any(row == item[:2] + item[4:7] for item in compared)
+    compact = reports[2].stdout.split('Details:', 1)[0]
+    assert sorted(cells(compact)) == [
+        ['alpha', 'occupied', '1', '3', '↓ 2'],
+        ['beta', 'occupied', '2', '1', '↑ 1'],
+        ['gamma', 'occupied', '3', '2', '↑ 1']]
+    scores = reports[2].stdout.split('Shared population', 1)[1].split('Evidence', 1)[0]
+    header_rows = [[cell.strip() for cell in line.split('┃')[1:-1]]
+                   for line in scores.splitlines() if line.startswith('┃')]
+    headers = [' '.join(row[index] for row in header_rows if row[index]) for index in range(9)]
+    assert all(len(row) == 9 for row in header_rows)
+    expected_headers = ['Model', 'Condition', 'Rank before-v1', 'Rank after-v1',
+                       'Stationary acceptability (%) before-v1', 'Stationary acceptability (%) after-v1',
+                       'Change (pp)', 'Observed acceptability (%) before-v1', 'Observed acceptability (%) after-v1']
+    assert [''.join(value.split()) for value in headers] == [''.join(value.split()) for value in expected_headers]
+    assert sorted(cells(scores)) == [
+        ['alpha', 'occupied', '1', '3', '75.000000', '25.000000', '-50.000000', '50.000000', '50.000000'],
+        ['beta', 'occupied', '2', '1', '50.000000', '75.000000', '+25.000000', '50.000000', '50.000000'],
+        ['gamma', 'occupied', '3', '2', '25.000000', '50.000000', '+25.000000', '50.000000', '50.000000']]
     for value in ('rgb(85,255,0)', 'rgb(255,255,0)', 'rgb(255,84,0)',
                   'Diagnostics: none', '-50.000000', '+25.000000'):
         assert value in result.stdout
