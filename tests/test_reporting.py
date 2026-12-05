@@ -74,6 +74,9 @@ def test_unranked_and_one_direction_evidence(tmp_path: Path) -> None:
         ('1', '100.000000', 'one_direction_only'), ('2', '0.000000', 'one_direction_only')]
     assert all(row['reasons'] for row in rows)
     assert rows[2]['reasons'].split(';') == ['zero acceptable holding duration', 'zero unacceptable holding duration', 'no user-initiated transitions']
+    raw_scores = output.split('Details\n', 1)[1].split('Evidence', 1)[0]
+    missing = next(line for line in raw_scores.splitlines() if line.startswith('│') and 'missing' in line)
+    assert [cell.strip() for cell in missing.split('│')[1:-1]][-1] == 'N/A'
     assert rows[2]['observed_acceptability_pct'] == ''
     assert rows[3]['observed_acceptability_pct'] == '0.000000'
     assert rows[4]['observed_acceptability_pct'] == '50.000000'

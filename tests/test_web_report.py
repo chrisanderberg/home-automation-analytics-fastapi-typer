@@ -502,15 +502,24 @@ def test_layout_values_remain_exposed_by_keyboard(live_service: str, tmp_path: P
                             page.wait_for_function('(e) => e.scrollLeft > 0', arg=region.element_handle())
                         # Each complete cell must be reachable without a sticky identifier covering it.
                         for cell in region.locator('tbody tr').filter(has=page.get_by_role('rowheader', name=model, exact=True)).locator('td').all():
-                            cell.scroll_into_view_if_needed()
+                            region.focus()
+                            for _ in range(150):
+                                direction = cell.evaluate("""e => {
+                                    const range = document.createRange(); range.selectNodeContents(e);
+                                    const r = range.getBoundingClientRect();
+                                    const box = e.closest('[role=region]').getBoundingClientRect();
+                                    return r.left < box.left ? 'ArrowLeft' : r.right > box.right ? 'ArrowRight' : '';
+                                }""")
+                                if not direction:
+                                    break
+                                page.keyboard.press(direction)
+                                page.wait_for_timeout(20)
                             assert cell.evaluate("""e => {
                                 const range = document.createRange();
                                 range.selectNodeContents(e);
                                 const scroller = e.closest('[role=region]');
-                                let r = range.getBoundingClientRect();
+                                const r = range.getBoundingClientRect();
                                 const container = scroller.getBoundingClientRect();
-                                scroller.scrollLeft += (r.left + r.right - container.left - container.right) / 2;
-                                r = range.getBoundingClientRect();
                                 const y = r.top + r.height / 2;
                                 return r.left >= container.left && r.right <= container.right
                                     && e.contains(document.elementFromPoint(r.left + 1, y))

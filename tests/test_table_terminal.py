@@ -74,7 +74,7 @@ def test_extremely_narrow_compact_tables_preserve_unicode(tmp_path: Path) -> Non
     from analytics.reporting import app
     source = tmp_path / 'narrow.csv'
     source.write_text('model,condition,variant,acceptable_holding_ms,unacceptable_holding_ms,'
-                      'acceptable_to_unacceptable_transitions,unacceptable_to_acceptable_transitions\n' + '漢字,条件,before,1,1,1,1\n漢字,条件,after,1,1,1,1\n')
+                      'acceptable_to_unacceptable_transitions,unacceptable_to_acceptable_transitions\n' + '漢字,条件,before,1,1,1,1\n漢字,条件,after,1,1,1,1\n', encoding='utf-8')
     runner = CliRunner()
     for args, width in [(['view', str(source), 'before'], '10'),
                         (['compare', str(source), 'before', 'after'], '20')]:

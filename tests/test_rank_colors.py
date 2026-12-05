@@ -45,7 +45,7 @@ def terminal(args: list[str], width: int) -> str:
             process.wait(timeout=5)
 
 
-def colored_rows(output: str) -> list[tuple[str, list[tuple[str, str]]]]:
+def colored_rows(output: str, include_uncolored: bool = False) -> list[tuple[str, list[tuple[str, str]]]]:
     """Read logical data rows, joining wrapped model labels within box borders."""
     rows: list[tuple[str, list[tuple[str, str]]]] = []
     model = ''
@@ -56,7 +56,7 @@ def colored_rows(output: str) -> list[tuple[str, list[tuple[str, str]]]]:
             model += plain.split('│')[1].strip()
             colors.extend(re.findall(r'\x1b\[38;2;([\d;]+)m *(\d+) *\x1b\[0m', line))
         elif model:
-            if colors:
+            if colors or include_uncolored:
                 rows.append((model, colors))
             model, colors = '', []
     return rows
@@ -100,6 +100,7 @@ def test_comparison_independent_groups_and_exclusions(tmp_path: Path, width: int
         'M3': [('255;127;0', '3'), ('255;191;0', '2')],
     }
     observed = colored_rows(output)
+    assert {identity for identity, _ in colored_rows(output.replace('\r\n', '\n').split('\nExcluded combinations\n', 1)[0], include_uncolored=True)} == set(expected_rows)
     for model, expected in expected_rows.items():
         assert [colors for identity, colors in observed if identity == model] == [expected] * (2 if details else 1)
     assert len(observed) == 4 * (2 if details else 1)

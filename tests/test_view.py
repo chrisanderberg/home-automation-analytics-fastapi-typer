@@ -104,7 +104,7 @@ def test_narrow_details_keep_wrapped_identity_and_exact_values(tmp_path: Path) -
 
 def test_narrow_details_preserve_wide_unicode_identifiers(tmp_path: Path) -> None:
     source = tmp_path / 'data.csv'
-    source.write_text(HEADER + '漢字,条件,v,9223372036854775807,100,2,0\n')
+    source.write_text(HEADER + '漢字,条件,v,9223372036854775807,100,2,0\n', encoding='utf-8')
     result = CliRunner().invoke(app, ['view', str(source), 'v', '--details'],
                                 env={'COLUMNS': '32'})
     assert result.exit_code == 0
