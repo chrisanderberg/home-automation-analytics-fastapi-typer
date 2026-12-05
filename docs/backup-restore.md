@@ -27,8 +27,8 @@ its password configuration separately. Only use trusted artifacts.
 
 ```sh
 export COMPOSE_PROJECT_NAME=analytics-recovery
-docker compose up -d --wait db
-python3 scripts/database_backup.py restore backup-REPLACE_WITH_ARTIFACT_ID.dump
+docker compose up -d --wait db &&
+python3 scripts/database_backup.py restore backup-REPLACE_WITH_ARTIFACT_ID.dump &&
 docker compose up -d --wait api
 ```
 

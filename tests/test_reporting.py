@@ -129,9 +129,9 @@ def test_terminal_contains_analytical_fields(tmp_path: Path) -> None:
 def test_invalid_input_never_produces_partial_report(tmp_path: Path) -> None:
     valid = 'good,c,v,1,1,1,1\n'
     invalid_files = ['', HEADER.replace('model,', 'wrong,'), HEADER + valid + valid,
-                     HEADER + 'a,c,v,1,1,1\n', HEADER + 'a,c,v,1,1,1,1,extra\n',
-                     HEADER + ',c,v,1,1,1,1\n', HEADER + 'a, ,v,1,1,1,1\n',
-                     HEADER + '"unterminated,c,v,1,1,1,1\n', HEADER + '\n']
+                     HEADER + valid + 'a,c,v,1,1,1\n', HEADER + valid + 'a,c,v,1,1,1,1,extra\n',
+                     HEADER + valid + ',c,v,1,1,1,1\n', HEADER + valid + 'a, ,v,1,1,1,1\n',
+                     HEADER + valid + '"unterminated,c,v,1,1,1,1\n', HEADER + valid + '\n']
     for counter in ('-1', '1.1', 'true', '', '1e3', '+1', '9223372036854775808'):
         for index in range(4):
             counters = ['1'] * 4
@@ -141,7 +141,7 @@ def test_invalid_input_never_produces_partial_report(tmp_path: Path) -> None:
         code, output, error = run_report(tmp_path, data)
         assert code != 0, data
         assert output == '', data
-        assert 'Error:' in error, data
+        assert 'Error:' in error and 'Unavailable variant' not in error, data
 
 
 def test_file_and_option_errors_use_stderr(tmp_path: Path) -> None:

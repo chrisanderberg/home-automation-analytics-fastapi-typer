@@ -94,7 +94,7 @@ def test_daily_schedule(tmp_path: Path) -> None:
         assert retained.exists()
         assert command('verify-upgrade').returncode == 0
         assert not retained.exists()
-        for age, overdue in ((26 * 60 + 5, True), (26 * 60 - 5, False)):
+        for age, overdue in ((26 * 60 - 5, False), (26 * 60 + 5, True)):
             assert command('verify-upgrade').returncode == 0
             at = (datetime.now(timezone.utc) - timedelta(minutes=age)).isoformat()
             assert command('pre-upgrade', '--at', at).returncode == 0

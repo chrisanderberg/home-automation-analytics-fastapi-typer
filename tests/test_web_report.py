@@ -496,6 +496,7 @@ def test_layout_values_remain_exposed_by_keyboard(live_service: str, tmp_path: P
                             if region.evaluate('(e) => e === document.activeElement'):
                                 break
                         assert region.evaluate('(e) => e === document.activeElement')
+                        region.evaluate('(e) => { e.scrollLeft = 0; }')
                         page.keyboard.press('ArrowRight')
                         if region.evaluate('(e) => e.scrollWidth > e.clientWidth'):
                             page.wait_for_function('(e) => e.scrollLeft > 0', arg=region.element_handle())

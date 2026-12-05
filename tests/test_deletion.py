@@ -26,7 +26,11 @@ def test_scopes_and_evidence_invalidate_confirmation(database_url: str) -> None:
     from test_maintenance import configure, observe, PATHS
     with TestClient(create_app(database_url)) as client:
         configure(client)
-        previews = {path: client.post(path + '/deletion-preview').json() for path in PATHS}
+        previews = {}
+        for path in PATHS:
+            response = client.post(path + '/deletion-preview')
+            assert response.status_code == 200
+            previews[path] = response.json()
         assert observe(client) == 204
         before = client.get('/controls/room/data.csv').text
         for path in PATHS:
@@ -37,7 +41,9 @@ def test_scopes_and_evidence_invalidate_confirmation(database_url: str) -> None:
         for kind in ('models', 'conditions', 'variants'):
             collection = '/controls/room/' + kind
             assert client.post(collection, json={'id': 'spare'}).status_code == 201
-            preview = client.post(collection + '/spare/deletion-preview').json()
+            response = client.post(collection + '/spare/deletion-preview')
+            assert response.status_code == 200
+            preview = response.json()
             assert client.post(collection + '/spare/deletion-confirm', json=preview).status_code == 204
             assert client.get(collection + '/spare').status_code == 404
             assert client.post(collection, json={'id': 'spare'}).status_code == 409
@@ -155,6 +161,16 @@ def test_evidence_scope_counters_retries_and_restart(database_url: str, kind: st
 
 @pytest.mark.parametrize('kind', ['controls', 'models', 'conditions', 'variants'])
 def test_counter_submission_racing_confirm(database_url: str, kind: str) -> None:
+    import os
+    import subprocess
+    import sys
+    if os.environ.get('HAA_DELETION_RACE_CHILD') != '1':
+        result = subprocess.run([sys.executable, '-m', 'pytest', '-q',
+                                 f'{__file__}::test_counter_submission_racing_confirm[{kind}]'],
+                                env={**os.environ, 'HAA_DELETION_RACE_CHILD': '1'},
+                                capture_output=True, text=True, timeout=45)
+        assert result.returncode == 0, result.stdout + result.stderr
+        return
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier
     from psycopg.conninfo import make_conninfo

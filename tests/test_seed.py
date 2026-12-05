@@ -134,6 +134,9 @@ def test_registration_response_survives_cleanup_and_replacement(database_url: st
     from starlette.requests import Request
     from starlette.responses import Response
 
+    # The endpoint builds its response inside the transaction, before commit.
+    # This public-boundary test checks immutable delivery across replacement;
+    # it intentionally does not inject hooks into psycopg transaction internals.
     committed, release = Event(), Event()
     app = create_app(database_url)
 

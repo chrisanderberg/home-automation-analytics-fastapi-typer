@@ -53,7 +53,7 @@ def reviewer(root: Path, events: list[dict[str, object]], exit_code: int = 0) ->
     binary.mkdir(exist_ok=True)
     executable = binary / 'coderabbit'
     output = '\n'.join(json.dumps(event) for event in events)
-    executable.write_text('#!/usr/bin/env python3\nimport sys\n'
+    executable.write_text('#!/usr/bin/env python3\nimport sys, json\nfrom pathlib import Path\nPath(".git/reviewer-args.json").write_text(json.dumps(sys.argv[1:]))\n'
                           + f'print({output!r})\nsys.exit({exit_code})\n')
     executable.chmod(0o755)
     return {**os.environ, 'PATH': str(binary) + os.pathsep + os.environ['PATH']}
@@ -100,6 +100,7 @@ def test_incomplete_or_failed_review_cannot_pass(repository: Path, events: list[
 
 def test_scope_cannot_be_narrowed_and_context_changes_invalidate(repository: Path) -> None:
     root = repository
+    original_base = json.loads((root / '.git/review-gate/scope.json').read_text())['base']
     narrower = git(root, 'rev-parse', 'HEAD')
     (root / 'app.txt').write_text('Second implementation change\n')
     git(root, 'add', '.')
@@ -107,6 +108,8 @@ def test_scope_cannot_be_narrowed_and_context_changes_invalidate(repository: Pat
     assert gate(root, 'start', '--base', narrower, '--config', 'rules.md',
                 str(root.parent / 'external-rules.md')).returncode == 1
     assert gate(root, 'run', env=reviewer(root, [success()])).returncode == 0
+    arguments = json.loads((root / '.git/reviewer-args.json').read_text())
+    assert arguments[arguments.index('--base-commit') + 1] == original_base
     (root / 'rules.md').write_text('Changed context\n')
     git(root, 'add', '.')
     git(root, 'commit', '-qm', 'Context')
