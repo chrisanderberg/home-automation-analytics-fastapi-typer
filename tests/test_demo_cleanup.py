@@ -88,6 +88,10 @@ def test_cleanup_races_with_public_writes(live_service: str, tmp_path: Path, kin
             assert httpx.get(base).status_code == 200
             if kind == 'observation':
                 assert '200,200,2,6' in httpx.get(base + '/data.csv').text
+                registration = httpx.get(live_service + '/seeds/overview/1')
+                # GET validates retained ownership against the now-altered evidence.
+                # A removed registration would return 404, not this conflict.
+                assert registration.status_code == 409
                 # Outside evidence is intentionally not removable; use the next test database.
                 return
             if kind == 'metadata':

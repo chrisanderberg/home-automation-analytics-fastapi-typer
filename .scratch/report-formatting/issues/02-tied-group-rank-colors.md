@@ -84,3 +84,5 @@ Standards review: one finding resolved. Spec review: one finding resolved.
 CodeRabbit: completed, zero findings. See the integration review record for
 baseline, reviewed head, command, and limits. No implementation blockers remain.
 Next: operator manual acceptance using the updated guide.
+
+Tracker convention: `ready-for-agent` is a readiness label, not a delivery state. Per `docs/agents/issue-tracker.md`, retain the five triage labels and read checked acceptance criteria and dated handoffs for completion. No completed-status label exists.

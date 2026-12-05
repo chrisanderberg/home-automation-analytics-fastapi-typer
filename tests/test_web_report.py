@@ -359,6 +359,7 @@ def test_browser_midpoint_associations(live_service: str, values: list[int], exp
                 region = page.get_by_role('region', name='Scores: compared' if copies == 2 else 'Scores', exact=True)
                 region.focus()
                 page.keyboard.press('End')
+                region.evaluate('(e) => { e.scrollLeft = 0; }')
                 page.keyboard.press('ArrowRight')
                 page.wait_for_function('(e) => e.scrollLeft > 0', arg=region.element_handle())
                 assert region.evaluate('(e) => e.scrollWidth > e.clientWidth')
@@ -532,6 +533,7 @@ def test_layout_values_remain_exposed_by_keyboard(live_service: str, tmp_path: P
             page.goto(live_service + '/reports?control=layout&variant=before')
             page.get_by_role('link', name='Compare variants', exact=True).focus()
             page.keyboard.press('Enter')
+            page.wait_for_url('**/reports?**mode=compare**')
             page.wait_for_function('window.motionEvents.length > 0')
             assert page.evaluate('window.motionEvents.includes(true)') is expected
             if preference == 'reduce':

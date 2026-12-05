@@ -17,7 +17,13 @@ def test_installed_seed_verify_and_rerun(live_service: str, tmp_path: Path) -> N
     assert 'overview v1: verified' in result.stdout
     export = httpx.get(live_service + '/controls/overview-v1-control/data.csv').text
     rows = list(csv.reader(io.StringIO(export)))
-    assert ['alpha', 'occupied', 'before-v1', '100', '100', '1', '3'] in rows
+    state = httpx.get(live_service + '/seeds/overview/1')
+    assert state.status_code == 200 and state.json()['complete'] is True
+    assert sorted(rows[1:]) == sorted([
+        [model, 'occupied', variant, '100', '100', str(forward), str(backward)]
+        for variant, values in [('before-v1', [('alpha', 1, 3), ('beta', 1, 1), ('gamma', 3, 1)]),
+                                ('after-v1', [('alpha', 3, 1), ('beta', 1, 3), ('gamma', 1, 1)])]
+        for model, forward, backward in values])
     assert len(rows) == 7
     for operation in ('verify', 'seed'):
         rerun = command('haa-demo', operation, *args)
@@ -107,7 +113,13 @@ def test_concurrent_installed_seeds(live_service: str, tmp_path: Path) -> None:
         assert list(executor.map(seed, range(4))) == [0, 0, 0, 0]
     rows = list(csv.reader(io.StringIO(httpx.get(live_service + '/controls/overview-v1-control/data.csv').text)))
     assert len(rows) == 7
-    assert ['alpha', 'occupied', 'before-v1', '100', '100', '1', '3'] in rows
+    state = httpx.get(live_service + '/seeds/overview/1')
+    assert state.status_code == 200 and state.json()['complete'] is True
+    assert sorted(rows[1:]) == sorted([
+        [model, 'occupied', variant, '100', '100', str(forward), str(backward)]
+        for variant, values in [('before-v1', [('alpha', 1, 3), ('beta', 1, 1), ('gamma', 3, 1)]),
+                                ('after-v1', [('alpha', 3, 1), ('beta', 1, 3), ('gamma', 1, 1)])]
+        for model, forward, backward in values])
 
 
 def test_browser_emitted_links(live_service: str, tmp_path: Path) -> None:
@@ -288,7 +300,13 @@ def test_truncated_registration_response_can_be_retried(live_service: str, tmp_p
     result = command('haa-demo', 'seed', '--url', live_service, '--all', '--output', str(tmp_path))
     assert result.returncode == 0, result.stderr
     rows = list(csv.reader(io.StringIO(httpx.get(live_service + '/controls/overview-v1-control/data.csv').text)))
-    assert ['alpha', 'occupied', 'before-v1', '100', '100', '1', '3'] in rows
+    state = httpx.get(live_service + '/seeds/overview/1')
+    assert state.status_code == 200 and state.json()['complete'] is True
+    assert sorted(rows[1:]) == sorted([
+        [model, 'occupied', variant, '100', '100', str(forward), str(backward)]
+        for variant, values in [('before-v1', [('alpha', 1, 3), ('beta', 1, 1), ('gamma', 3, 1)]),
+                                ('after-v1', [('alpha', 3, 1), ('beta', 1, 3), ('gamma', 1, 1)])]
+        for model, forward, backward in values])
 
 
 def test_verify_rejects_registered_content_with_different_fingerprint(live_service: str, tmp_path: Path) -> None:

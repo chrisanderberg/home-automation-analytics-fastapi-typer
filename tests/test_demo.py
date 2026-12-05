@@ -35,13 +35,13 @@ def test_generate_and_run_emitted_reports(tmp_path: Path) -> None:
         'gamma,occupied,after-v1,100,100,1,1\n'
     )
     assert source.read_text(encoding='utf-8') == expected
-    assert command('haa-demo', 'generate', '--all', '--output', str(destination)).returncode == 0
-    assert source.read_text(encoding='utf-8') == expected
     commands = [shlex.split(line) for line in result.stdout.splitlines()
                 if line.startswith('haa-report ')]
     assert len(commands) == 3
     reports = [command(*args) for args in commands]
     assert all(report.returncode == 0 for report in reports)
+    assert command('haa-demo', 'generate', '--all', '--output', str(destination)).returncode == 0
+    assert source.read_text(encoding='utf-8') == expected
     def cells(output: str) -> list[list[str]]:
         return [[cell.strip() for cell in line.split('│')[1:-1]]
                 for line in output.splitlines() if line.startswith('│')]

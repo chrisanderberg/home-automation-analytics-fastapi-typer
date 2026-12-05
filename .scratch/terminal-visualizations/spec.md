@@ -123,3 +123,5 @@ criteria were verified with CLI regressions, the real PostgreSQL HTTP workflow,
 disposable Compose restart/offline validation, and terminal inspection. Local
 Standards/Spec reviews and CodeRabbit completed; actionable findings were fixed.
 The integration review record and ticket completion comments contain evidence.
+
+Tracker convention: `ready-for-agent` is a readiness label, not a delivery state. Per `docs/agents/issue-tracker.md`, retain the five triage labels and read checked acceptance criteria and dated handoffs for completion. No completed-status label exists.

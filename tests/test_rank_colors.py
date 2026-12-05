@@ -22,7 +22,7 @@ def terminal(args: list[str], width: int) -> str:
         try:
             process = subprocess.Popen(['haa-report', *args], stdout=slave, stderr=slave,
                                        env={**os.environ, 'TERM': 'xterm-256color',
-                                            'NO_COLOR': '', 'COLORTERM': 'truecolor', 'COLUMNS': str(width)})
+                                            'PYTHONIOENCODING': 'utf-8', 'NO_COLOR': '', 'COLORTERM': 'truecolor', 'COLUMNS': str(width)})
         finally:
             os.close(slave)
         while True:

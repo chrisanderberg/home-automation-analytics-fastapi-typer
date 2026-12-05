@@ -12,7 +12,7 @@ from uuid import uuid4
 
 def test_daily_schedule(tmp_path: Path) -> None:
     import httpx
-    env = dict(os.environ, COMPOSE_PROJECT_NAME='schedule-' + uuid4().hex,
+    env = dict(os.environ, COMPOSE_FILE=str(Path('compose.yaml').resolve()), COMPOSE_PROJECT_NAME='schedule-' + uuid4().hex,
                POSTGRES_PASSWORD='disposable', HAA_PORT='0', HAA_BIND_ADDRESS='127.0.0.1', HAA_BACKUP_DIRECTORY=str(tmp_path))
     def compose(*args: str, cleanup: bool = False) -> None:
         body_failed = sys.exc_info()[0] is not None

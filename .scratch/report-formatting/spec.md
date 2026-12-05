@@ -128,3 +128,5 @@ and post-fix disposable Compose/offline/restart checks pass. Both local-review
 findings are resolved; CodeRabbit completed with zero findings. The integration
 review record distinguishes reviewed code from later verified fixes. Worktrees
 are cleaned up. Next: operator manual acceptance of the updated reports.
+
+Tracker convention: `ready-for-agent` is a readiness label, not a delivery state. Per `docs/agents/issue-tracker.md`, retain the five triage labels and read checked acceptance criteria and dated handoffs for completion. No completed-status label exists.
