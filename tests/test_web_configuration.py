@@ -88,6 +88,7 @@ def test_create_and_browse_children(live_service: str) -> None:
             section.get_by_label('Description', exact=True).fill('No evidence needed')
             section.get_by_role('button', name='Create ' + label, exact=True).click()
             expect(section.get_by_text('Example ' + label, exact=True)).to_be_visible()
+            page.evaluate("navigator.clipboard.writeText('before-copy')")
             section.get_by_role('button', name='Copy identifier').click()
             expect(section.get_by_role('status')).to_have_text('Identifier copied.')
             assert page.evaluate('navigator.clipboard.readText()') == 'shared'

@@ -42,6 +42,8 @@ class Service:
             # Only return service diagnostics, not the URL or request headers.
             try:
                 detail = json.loads(error.read()).get('detail', 'Request failed')
+            except (HTTPProtocolError, OSError):
+                raise ServiceError('Service unavailable or response interrupted; rerun the same command to resume') from None
             except (ValueError, AttributeError):
                 detail = 'Request failed'
             raise ServiceError(f'HTTP {error.code}: {detail}') from None

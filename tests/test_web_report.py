@@ -367,15 +367,14 @@ def test_browser_midpoint_associations(live_service: str, values: list[int], exp
 
 
 def test_concurrent_public_writes_preserve_report_consistency(live_service: str) -> None:
-    # Writes alternate a then b, so any committed snapshot has a == b or a == b+1.
-    # Each write changes all four counters together, retaining exactly 50% scores.
+    # Variant parity distinguishes columns; a holding-duration offset makes scores change.
     with httpx.Client(base_url=live_service) as client:
         assert client.post('/controls', json={'id': 'concurrent'}).status_code == 201
         for kind, identifiers in [('variants', ['a', 'b']), ('models', ['model']), ('conditions', ['day'])]:
             for identifier in identifiers:
                 assert client.post(f'/controls/concurrent/{kind}', json={'id': identifier}).status_code == 201
         def submit(variant: str, key: str, amount: int = 2) -> None:
-            assert client.post('/controls/concurrent/observations', headers={'Idempotency-Key': key}, json=dict(model='model', condition='day', variant=variant, acceptable_holding_ms=amount, unacceptable_holding_ms=amount, acceptable_to_unacceptable_transitions=amount, unacceptable_to_acceptable_transitions=amount)).status_code == 204
+            assert client.post('/controls/concurrent/observations', headers={'Idempotency-Key': key}, json=dict(model='model', condition='day', variant=variant, acceptable_holding_ms=amount, unacceptable_holding_ms=amount + (10 if key == variant else 0), acceptable_to_unacceptable_transitions=amount, unacceptable_to_acceptable_transitions=amount)).status_code == 204
         for variant in ('a', 'b'):
             submit(variant, variant, 2 if variant == 'a' else 1)
         stop = threading.Event()
@@ -405,10 +404,14 @@ def test_concurrent_public_writes_preserve_report_consistency(live_service: str)
                     assert page.get_by_role('table', name='Comparison ranks').locator('tbody tr').all_text_contents() == ['modelday11=']
                     for title in ('Scores', 'Evidence'):
                         page.get_by_text(title, exact=True).click()
-                    assert page.get_by_role('table', name='Scores: compared').locator('tbody td').all_text_contents() == ['day', '1', '1', '50.000000', '50.000000', '+0.000000', '50.000000', '50.000000']
                     counters = page.get_by_role('table', name='Evidence: compared').locator('tbody td').all_text_contents()[1:]
                     a, b = int(counters[0]), int(counters[1])
-                    assert counters == [str(a), str(b)] * 4
+                    assert counters == [str(a), str(b), str(a + 10), str(b + 10)] + [str(a), str(b)] * 2
+                    from fractions import Fraction
+                    left, right = Fraction(100 * a, 2 * a + 10), Fraction(100 * b, 2 * b + 10)
+                    assert page.get_by_role('table', name='Scores: compared').locator('tbody td').all_text_contents() == [
+                        'day', '1', '1', f'{float(left):.6f}', f'{float(right):.6f}',
+                        f'{float(right - left):+.6f}', f'{float(left):.6f}', f'{float(right):.6f}']
                     assert a % 2 == 0 and b % 2 == 1
                     assert a in (b + 1, b + 3)
                     observed.add(a)

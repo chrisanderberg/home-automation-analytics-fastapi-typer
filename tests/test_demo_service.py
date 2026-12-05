@@ -1,4 +1,5 @@
 import csv
+import pytest
 import io
 import shlex
 from pathlib import Path
@@ -251,7 +252,8 @@ def test_restart_without_local_receipts(database_url: str, tmp_path: Path) -> No
         assert httpx.get(url + '/controls/overview-v1-control/data.csv').text == evidence
 
 
-def test_truncated_registration_response_can_be_retried(live_service: str, tmp_path: Path) -> None:
+@pytest.mark.parametrize('response_status', [200, 503])
+def test_truncated_registration_response_can_be_retried(live_service: str, tmp_path: Path, response_status: int) -> None:
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
     import threading
 
@@ -261,7 +263,7 @@ def test_truncated_registration_response_can_be_retried(live_service: str, tmp_p
             response = httpx.post(live_service + self.path, content=payload,
                                   headers={'Content-Type': 'application/json'})
             assert response.status_code == 200
-            self.send_response(200)
+            self.send_response(response_status)
             self.send_header('Content-Length', str(len(response.content)))
             self.end_headers()
             self.wfile.write(response.content[:10])
