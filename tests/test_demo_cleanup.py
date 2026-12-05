@@ -38,6 +38,7 @@ def test_clean_refuses_changes_and_unowned_controls(live_service: str, tmp_path:
     assert httpx.patch(base + '/models/alpha', json={'description': 'outside edit'}).status_code == 200
     assert command('haa-demo', 'clean', *args).returncode != 0
     assert httpx.get(base + '/data.csv').text == evidence
+    assert httpx.get(base + '/models/alpha').json()['description'] == 'outside edit'
     assert httpx.patch(base + '/models/alpha', json={'description': 'First strategy'}).status_code == 200
     state = httpx.get(live_service + '/seeds/overview/1').json()
     payload = state['manifest']['controls'][0]['submissions'][0]['payload']
@@ -112,6 +113,8 @@ def test_clean_partial_evidence_preserves_other_control(live_service: str) -> No
     unrelated = httpx.get(live_service + '/controls/unrelated/data.csv').text
     assert '100,100,1,3' in unrelated
     assert httpx.delete(live_service + '/seeds/overview/1').status_code == 204
+    assert httpx.get(live_service + '/seeds/overview/1').status_code == 404
+    assert httpx.get(live_service + '/controls/overview-v1-control').status_code == 404
     assert httpx.get(live_service + '/controls/unrelated/data.csv').text == unrelated
     assert httpx.get(live_service + '/controls/unrelated/models/alpha').status_code == 200
     assert httpx.delete(live_service + '/controls/unrelated').status_code == 409

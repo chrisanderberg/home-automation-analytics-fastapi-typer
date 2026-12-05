@@ -122,34 +122,39 @@ def test_manifest_keys_must_be_transportable(database_url: str) -> None:
 
 def test_registration_response_survives_cleanup_and_replacement(database_url: str) -> None:
     from concurrent.futures import ThreadPoolExecutor
-    from threading import Barrier
 
     def manifest(name: str) -> dict[str, Any]:
         return {'scenario': 'race', 'version': 1, 'controls': [{
             'definition': {'id': 'room', 'name': name, 'description': None},
             'models': [], 'conditions': [], 'variants': [], 'submissions': []}]}
 
-    # Public requests exercise outcomes, without forcing an internal schedule.
-    with TestClient(create_app(database_url)) as client, ThreadPoolExecutor(max_workers=2) as executor:
-        successes = []
-        for _ in range(80):
-            barrier = Barrier(2, timeout=10)
-            def register() -> None:
-                with TestClient(create_app(database_url)) as worker:
-                    barrier.wait()
-                    response = worker.post('/seeds', json=manifest('accepted'))
-                    assert response.status_code in (200, 409), response.text
-                    if response.status_code == 200:
-                        assert response.json()['manifest'] == manifest('accepted')
-                        assert response.json()['complete'] is True
-                        successes.append(True)
-            def replace() -> None:
-                with TestClient(create_app(database_url)) as worker:
-                    barrier.wait()
-                    assert worker.delete('/seeds/race/1').status_code in (204, 404)
-                    assert worker.post('/seeds', json=manifest('replacement')).status_code in (200, 409)
-            futures = [executor.submit(register), executor.submit(replace)]
-            for future in futures:
-                future.result(timeout=20)
-            assert client.delete('/seeds/race/1').status_code == 204
-        assert successes, "No successful registration response was exercised"
+    import asyncio
+    from threading import Event
+    from collections.abc import Awaitable, Callable
+    from starlette.requests import Request
+    from starlette.responses import Response
+
+    committed, release = Event(), Event()
+    app = create_app(database_url)
+
+    @app.middleware('http')
+    async def hold_response(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
+        response = await call_next(request)
+        committed.set()
+        assert await asyncio.to_thread(release.wait, 10)
+        return response
+
+    with TestClient(app) as registering, TestClient(create_app(database_url)) as replacing:
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            future = executor.submit(registering.post, '/seeds', json=manifest('accepted'))
+            try:
+                assert committed.wait(timeout=10)
+                assert replacing.delete('/seeds/race/1').status_code == 204
+                assert replacing.post('/seeds', json=manifest('replacement')).status_code == 200
+            finally:
+                release.set()
+            response = future.result(timeout=10)
+            assert response.status_code == 200
+            assert response.json()['manifest'] == manifest('accepted')
+            assert response.json()['complete'] is True
+            assert replacing.get('/seeds/race/1').json()['manifest'] == manifest('replacement')

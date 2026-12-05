@@ -41,7 +41,7 @@ def main(argv: list[str] | None = None) -> int:
             directory = Path(os.environ['HAA_BACKUP_DIRECTORY']).resolve(strict=True)
             if not directory.is_dir() or not os.access(directory, os.R_OK | os.W_OK | os.X_OK):
                 raise OSError('Backup directory unavailable')
-            if args.operation == 'daily' and state['daily_date'] and state['daily_date'] >= now.date().isoformat():
+            if args.operation == 'daily' and not state['failed'] and state['daily_date'] and state['daily_date'] >= now.date().isoformat():
                 return 0
             artifact = create_backup(directory)
             destination = directory / (args.operation + '-' + now.strftime('%Y%m%dT%H%M%S%f') + '.dump')

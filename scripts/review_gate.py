@@ -148,6 +148,7 @@ def completed_clean(log: Path) -> bool:
     return (len(completions) == 1
             and completions[0].get('status') == 'review_completed'
             and completions[0].get('outcome') == 'completed'
+            and completions[0].get('reused', False) is False
             and type(completions[0].get('findings')) is int
             and completions[0]['findings'] == 0
             and not any(event.get('type') in ('error', 'finding') for event in events))

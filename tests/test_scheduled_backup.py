@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import subprocess
 import shutil
+import shlex
 import sys
 import warnings
 from uuid import uuid4
@@ -75,10 +76,12 @@ def test_daily_schedule(tmp_path: Path) -> None:
         shim_directory = tmp_path / 'bin'
         shim_directory.mkdir()
         shim = shim_directory / 'docker'
-        shim.write_text(f'#!{sys.executable}\nimport subprocess, sys\n'
+        shim_code = shim_directory / 'docker.py'
+        shim_code.write_text('import subprocess, sys\n'
                         f'result = subprocess.run([{docker!r}, *sys.argv[1:]])\n'
                         'lost = any("UPDATE backup_status SET last_success=" in arg and "protected=" in arg for arg in sys.argv)\n'
                         'sys.exit(1 if lost and result.returncode == 0 else result.returncode)\n')
+        shim.write_text('#!/bin/sh\nexec ' + shlex.quote(sys.executable) + ' ' + shlex.quote(str(shim_code)) + ' \"$@\"\n')
         shim.chmod(0o755)
         env['PATH'] = str(shim_directory) + os.pathsep + os.environ['PATH']
         try:
@@ -114,6 +117,10 @@ def test_daily_schedule(tmp_path: Path) -> None:
         assert not list(tmp_path.glob('.incomplete-*'))
         env['HAA_BACKUP_DIRECTORY'] = str(tmp_path / 'missing')
         assert command('daily', '--at', '2020-01-09T12:00:00+00:00').returncode == 1
+        env['HAA_BACKUP_DIRECTORY'] = str(tmp_path)
+        assert command('daily', '--at', '2020-01-09T12:00:00+00:00').returncode == 0
+        response = httpx.get(url)
+        assert response.status_code == 200 and 'Backup failed' not in response.text
     finally:
         compose('down', '-v', cleanup=True)
 

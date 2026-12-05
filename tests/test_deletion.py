@@ -72,6 +72,7 @@ def test_upgrade_preserves_evidence_retry_and_seed_ownership(database_url: str) 
         before = client.get('/controls/room/data.csv').text
         command.downgrade(config, '0003')
         command.upgrade(config, 'head')
+        assert client.get('/controls/room/data.csv').text == before
         assert client.get('/controls/room/models/one').status_code == 200
         assert observe(client) == 204
         assert client.get('/controls/room/data.csv').text == before
@@ -132,6 +133,11 @@ def test_evidence_scope_counters_retries_and_restart(database_url: str, kind: st
     with TestClient(create_app(database_url)) as client:
         before_replay = client.get('/controls/room/data.csv').text if kind != 'controls' else None
         field = {'models': 'model', 'conditions': 'condition', 'variants': 'variant'}.get(kind)
+        if field is not None:
+            column = {'model': 0, 'condition': 1, 'variant': 2}[field]
+            expected = [before.splitlines()[0]] + [line for line in before.splitlines()[1:]
+                                                   if line.split(',')[column] != 'one']
+            assert before_replay is not None and before_replay.splitlines() == expected
         for key, payload in payloads:
             removed = kind == 'controls' or (field is not None and payload[field] == 'one')
             assert client.post('/controls/room/observations', json=payload,
