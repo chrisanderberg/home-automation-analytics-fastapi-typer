@@ -1,3 +1,4 @@
+from collections.abc import Callable
 import csv
 import pytest
 import io
@@ -6,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+from playwright.sync_api import Page
 from test_demo import command
 from test_web_report import live_service  # Reuse the real Uvicorn fixture.
 
@@ -122,33 +124,29 @@ def test_concurrent_installed_seeds(live_service: str, tmp_path: Path) -> None:
         for model, forward, backward in values])
 
 
-def test_browser_emitted_links(live_service: str, tmp_path: Path) -> None:
-    from playwright.sync_api import sync_playwright
+def test_browser_emitted_links(live_service: str, tmp_path: Path, browser_page: Callable[..., Page]) -> None:
     result = command('haa-demo', 'seed', '--url', live_service, '--scenario', 'overview', '--output', str(tmp_path))
     assert result.returncode == 0, result.stderr
     urls = [line for line in result.stdout.splitlines() if line.startswith(live_service)]
     assert len(urls) == 3
-    with sync_playwright() as playwright:
-        browser = playwright.chromium.launch()
-        page = browser.new_page()
-        for url, variant, ranks in zip(urls[:2], ['before-v1', 'after-v1'], [['1', '2', '3'], ['3', '1', '2']]):
-            page.goto(url)
-            assert page.get_by_label('Control', exact=True).input_value() == 'overview-v1-control'
-            assert page.get_by_label('Evaluation variant').input_value() == variant
-            assert page.get_by_role('region', name='Ranking grid').locator('.rank').all_text_contents() == ranks
-            page.get_by_text('Scores', exact=True).click()
-            assert '75.000000' in page.inner_text('main')
-        page.goto(urls[2])
-        assert page.get_by_label('Before', exact=True).input_value() == 'before-v1'
-        assert page.get_by_label('After', exact=True).input_value() == 'after-v1'
-        assert page.get_by_role('table', name='Comparison ranks').locator('tbody tr').all_text_contents() == [
-            'betaoccupied21↑1', 'gammaoccupied32↑1', 'alphaoccupied13↓2']
+    page = browser_page()
+    for url, variant, ranks in zip(urls[:2], ['before-v1', 'after-v1'], [['1', '2', '3'], ['3', '1', '2']]):
+        page.goto(url)
+        assert page.get_by_label('Control', exact=True).input_value() == 'overview-v1-control'
+        assert page.get_by_label('Evaluation variant').input_value() == variant
+        assert page.get_by_role('region', name='Ranking grid').locator('.rank').all_text_contents() == ranks
         page.get_by_text('Scores', exact=True).click()
-        assert '-50.000000' in page.inner_text('main')
-        assert '+25.000000' in page.inner_text('main')
-        page.reload()
-        assert page.get_by_label('Before', exact=True).input_value() == 'before-v1'
-        browser.close()
+        assert '75.000000' in page.inner_text('main')
+    page.goto(urls[2])
+    assert page.get_by_label('Before', exact=True).input_value() == 'before-v1'
+    assert page.get_by_label('After', exact=True).input_value() == 'after-v1'
+    assert page.get_by_role('table', name='Comparison ranks').locator('tbody tr').all_text_contents() == [
+        'betaoccupied21↑1', 'gammaoccupied32↑1', 'alphaoccupied13↓2']
+    page.get_by_text('Scores', exact=True).click()
+    assert '-50.000000' in page.inner_text('main')
+    assert '+25.000000' in page.inner_text('main')
+    page.reload()
+    assert page.get_by_label('Before', exact=True).input_value() == 'before-v1'
 
 
 def test_conflicts_are_non_mutating(live_service: str, tmp_path: Path) -> None:
@@ -323,9 +321,8 @@ def test_verify_rejects_registered_content_with_different_fingerprint(live_servi
     assert httpx.get(live_service + '/controls/overview-v1-control/models').json() == []
 
 
-def test_complete_catalog_browser(live_service: str, tmp_path: Path) -> None:
+def test_complete_catalog_browser(live_service: str, tmp_path: Path, browser_page: Callable[..., Page]) -> None:
     from urllib.parse import parse_qs, urlsplit
-    from playwright.sync_api import sync_playwright
 
     args = ('--url', live_service, '--all', '--output', str(tmp_path))
     result = command('haa-demo', 'seed', *args)
@@ -362,54 +359,51 @@ def test_complete_catalog_browser(live_service: str, tmp_path: Path) -> None:
         'diagnostics', 'precision')}
     assert set(targets) == expected_targets
     assert len(targets) == len(expected_targets)
-    with sync_playwright() as playwright:
-        browser = playwright.chromium.launch()
-        page = browser.new_page()
-        for url in [line for line in result.stdout.splitlines() if line.startswith(live_service)]:
-            query = parse_qs(urlsplit(url).query)
-            control = query['control'][0]
-            assert page.goto(url).status == 200  # type: ignore[union-attr]
-            assert page.get_by_label('Control', exact=True).input_value() == control
-            if 'variant' in query:
-                assert page.get_by_label('Evaluation variant').input_value() == query['variant'][0]
-            else:
-                assert page.get_by_label('Before', exact=True).input_value() == query['before'][0]
-                assert page.get_by_label('After', exact=True).input_value() == query['after'][0]
-            if control == 'comparison-v1-control':
-                if query.get('mode', ['view']) == ['compare']:
-                    assert page.get_by_role('table', name='Comparison ranks').locator('tbody tr').all_text_contents() == [
-                        'boccupied21↑1', 'aoccupied12↓1']
-                    assert 'excluded / occupied / After after-v1: absent' in page.inner_text('main')
-                    page.get_by_text('Scores', exact=True).click()
-                    assert '-50.000000' in page.inner_text('main')
-                    assert '+25.000000' in page.inner_text('main')
-                elif query['variant'] == ['before-v1']:
-                    assert page.get_by_role('region', name='Ranking grid').locator('.rank').all_text_contents() == ['2', '3', '1']
-            if control == 'comparison-disjoint-v1-control' and query.get('mode', ['view']) == ['compare']:
-                assert 'No common rankable population' in page.inner_text('main')
-            if control in expected:
-                ranks = page.get_by_role('region', name='Ranking grid').locator('.rank')
-                assert ranks.all_text_contents() == [rank for rank, _ in expected[control]]
-                for cell, (_, color) in zip(ranks.all(), expected[control]):
-                    assert cell.evaluate('(e) => getComputedStyle(e).backgroundColor') == f'rgb({color})'
-            if control == 'empty-v1-control':
-                assert 'No observations' in page.inner_text('main') or 'No evidence' in page.inner_text('main')
-            if control == 'diagnostics-v1-control':
-                grid = page.get_by_role('region', name='Ranking grid')
-                assert grid.get_by_role('row').filter(has=page.get_by_role('rowheader', name='absent', exact=True)).get_by_role('cell').all_text_contents() == ['?', '—']
-                assert grid.get_by_role('row').filter(has=page.get_by_role('rowheader', name='multiple', exact=True)).get_by_role('cell').all_text_contents() == ['—', '?']
+    page = browser_page()
+    for url in [line for line in result.stdout.splitlines() if line.startswith(live_service)]:
+        query = parse_qs(urlsplit(url).query)
+        control = query['control'][0]
+        assert page.goto(url).status == 200  # type: ignore[union-attr]
+        assert page.get_by_label('Control', exact=True).input_value() == control
+        if 'variant' in query:
+            assert page.get_by_label('Evaluation variant').input_value() == query['variant'][0]
+        else:
+            assert page.get_by_label('Before', exact=True).input_value() == query['before'][0]
+            assert page.get_by_label('After', exact=True).input_value() == query['after'][0]
+        if control == 'comparison-v1-control':
+            if query.get('mode', ['view']) == ['compare']:
+                assert page.get_by_role('table', name='Comparison ranks').locator('tbody tr').all_text_contents() == [
+                    'boccupied21↑1', 'aoccupied12↓1']
+                assert 'excluded / occupied / After after-v1: absent' in page.inner_text('main')
                 page.get_by_text('Scores', exact=True).click()
-                assert '100.000000' in page.inner_text('main')
-                page.get_by_text('Evidence', exact=True).click()
-                for reason in ('zero acceptable holding duration', 'zero unacceptable holding duration',
-                               'no user-initiated transitions', 'only one transition direction observed'):
-                    assert reason in page.inner_text('main')
-            if control == 'precision-v1-control':
-                page.get_by_text('Scores', exact=True).click()
-                assert '50.000000' in page.inner_text('main')
-                page.get_by_text('Evidence', exact=True).click()
-                assert '9007199254740993' in page.inner_text('main')
-        browser.close()
+                assert '-50.000000' in page.inner_text('main')
+                assert '+25.000000' in page.inner_text('main')
+            elif query['variant'] == ['before-v1']:
+                assert page.get_by_role('region', name='Ranking grid').locator('.rank').all_text_contents() == ['2', '3', '1']
+        if control == 'comparison-disjoint-v1-control' and query.get('mode', ['view']) == ['compare']:
+            assert 'No common rankable population' in page.inner_text('main')
+        if control in expected:
+            ranks = page.get_by_role('region', name='Ranking grid').locator('.rank')
+            assert ranks.all_text_contents() == [rank for rank, _ in expected[control]]
+            for cell, (_, color) in zip(ranks.all(), expected[control]):
+                assert cell.evaluate('(e) => getComputedStyle(e).backgroundColor') == f'rgb({color})'
+        if control == 'empty-v1-control':
+            assert 'No observations' in page.inner_text('main') or 'No evidence' in page.inner_text('main')
+        if control == 'diagnostics-v1-control':
+            grid = page.get_by_role('region', name='Ranking grid')
+            assert grid.get_by_role('row').filter(has=page.get_by_role('rowheader', name='absent', exact=True)).get_by_role('cell').all_text_contents() == ['?', '—']
+            assert grid.get_by_role('row').filter(has=page.get_by_role('rowheader', name='multiple', exact=True)).get_by_role('cell').all_text_contents() == ['—', '?']
+            page.get_by_text('Scores', exact=True).click()
+            assert '100.000000' in page.inner_text('main')
+            page.get_by_text('Evidence', exact=True).click()
+            for reason in ('zero acceptable holding duration', 'zero unacceptable holding duration',
+                           'no user-initiated transitions', 'only one transition direction observed'):
+                assert reason in page.inner_text('main')
+        if control == 'precision-v1-control':
+            page.get_by_text('Scores', exact=True).click()
+            assert '50.000000' in page.inner_text('main')
+            page.get_by_text('Evidence', exact=True).click()
+            assert '9007199254740993' in page.inner_text('main')
 
 
 def test_catalog_resume_and_individual_selection(live_service: str, tmp_path: Path) -> None:

@@ -23,3 +23,19 @@ Before finishing an implementation task, complete the implementation handoff in 
 ### Portability and privacy
 
 Use repository-relative paths and generic examples in tracked files. Keep personal names, usernames, email addresses, machine-specific home paths, and real credentials out of documentation, fixtures, and commit messages. Keep deployment credentials in ignored local configuration.
+
+### Browser failure evidence
+
+When a synthetic Playwright test fails, open the directory printed under
+`Browser failure evidence` in the pytest failure output. Look in
+`browser-failures/` at the repository root if you missed the output.
+
+- Open `screenshot.png` to see the page at failure.
+- Run `uv run playwright show-trace browser-failures/<test-directory>/trace.zip`
+  to replay the browser actions and inspect page snapshots.
+- Read `diagnostics.json` for the pytest test ID, page URL, viewport, uncaught
+  page errors, failed requests, and HTTP responses with status 400 or higher.
+
+Use the shared `browser_page` fixture for new synthetic Playwright tests.
+Passing tests discard their recordings. The ignored failure directories can
+be deleted after inspection.
