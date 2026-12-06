@@ -32,6 +32,10 @@
     <noscript>
       <button form="report-control-picker"{% if not variants_by_control %} disabled{% endif %}>Select control</button>
       <input type="hidden" name="control" value="{{ control }}">
+      {% if variants %}
+      <p>The evaluation variants below are for <strong>{{ control }}</strong>.
+        To switch controls, choose one and click Select control.</p>
+      {% endif %}
     </noscript>
   </div>
   {% if comparing %}<input type="hidden" name="mode" value="compare">{% endif %}
