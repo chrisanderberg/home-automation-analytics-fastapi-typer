@@ -18,6 +18,18 @@ def create_app(database_url: str | None = None) -> FastAPI:
     app = FastAPI(title='Model performance analytics')
     app.add_middleware(SafeDiagnostics)
 
+    @app.get('/', response_class=HTMLResponse, include_in_schema=False)
+    def home() -> str:
+        return """<!doctype html>
+<html lang="en">
+<title>Home</title>
+<h1>Home</h1>
+<nav>
+  <a href="/reports">Reports</a>
+  <a href="/configuration">Configuration</a>
+</nav>
+</html>"""
+
     @app.get('/backup-status', response_class=HTMLResponse)
     def backup_status() -> str:
         with psycopg.connect(url, row_factory=dict_row) as connection:
@@ -33,7 +45,11 @@ def create_app(database_url: str | None = None) -> FastAPI:
             message += '<p role="alert">Backup failed. Check database and configured directory availability.</p>'
         if datetime.now(timezone.utc) - (last or state['created_at']) > timedelta(hours=26):
             message += '<p role="alert">Backup overdue: more than 26 hours without success.</p>'
-        return '<!doctype html><html lang="en"><title>Backup status</title><h1>Backup status</h1>' + message + '<a href="/configuration">Configuration</a></html>'
+        return (
+            '<!doctype html><html lang="en"><title>Backup status</title><h1>Backup status</h1>'
+            '<nav><a href="/">Home</a> <a href="/configuration">Configuration</a></nav>'
+            + message + '</html>'
+        )
 
     def definitions(table: str, control: str | None = None,
                     identifier: str | None = None,

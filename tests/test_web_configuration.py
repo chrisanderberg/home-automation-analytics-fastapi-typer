@@ -4,6 +4,34 @@ from playwright.sync_api import sync_playwright, expect
 from test_web_report import live_service
 
 
+def test_home_connects_reports_configuration_and_backup_status(live_service: str) -> None:
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        page = browser.new_page()
+        page.goto(live_service + '/')
+        expect(page.get_by_role('heading', name='Home', exact=True)).to_be_visible()
+
+        page.get_by_role('link', name='Reports', exact=True).click()
+        expect(page).to_have_url(live_service + '/reports')
+        page.get_by_role('link', name='Home', exact=True).click()
+        expect(page).to_have_url(live_service + '/')
+
+        page.get_by_role('link', name='Configuration', exact=True).click()
+        expect(page).to_have_url(live_service + '/configuration')
+        page.get_by_role('link', name='Backup status', exact=True).click()
+        expect(page).to_have_url(live_service + '/backup-status')
+        page.get_by_role('link', name='Configuration', exact=True).click()
+        expect(page).to_have_url(live_service + '/configuration')
+        page.get_by_role('link', name='Home', exact=True).click()
+        expect(page).to_have_url(live_service + '/')
+
+        page.get_by_role('link', name='Configuration', exact=True).click()
+        page.get_by_role('link', name='Backup status', exact=True).click()
+        page.get_by_role('link', name='Home', exact=True).click()
+        expect(page).to_have_url(live_service + '/')
+        browser.close()
+
+
 def test_create_and_browse_control(live_service: str) -> None:
     with sync_playwright() as p:
         browser = p.chromium.launch()
@@ -37,6 +65,8 @@ def test_validation_copy_and_report_navigation(live_service: str) -> None:
         page.get_by_role('link', name='Reports', exact=True).click()
         expect(page.get_by_label('Control', exact=True)).to_have_value('existing')
         page.get_by_role('link', name='Configuration').click()
+        expect(page).to_have_url(live_service + '/configuration?control=existing')
+        expect(page.get_by_role('heading', name='existing', exact=True)).to_be_visible()
         identifier = page.locator('#create-control').get_by_label('Identifier', exact=True)
         identifier.fill('bad space')
         page.get_by_role('button', name='Create control').click()
