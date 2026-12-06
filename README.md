@@ -80,15 +80,36 @@ accepted-new count and ignored-duplicate count. Retries leave receipt time uncha
 
 ## Verification
 
-Point `TEST_DATABASE_URL` at a PostgreSQL maintenance database using a role
-with CREATEDB permission. Each test creates a randomly named database, applies
-migrations, and drops only that database afterward. The supplied database is
-never cleared. Tests require real PostgreSQL and fail if it is unavailable.
+Use `uv sync` to install the development dependencies. Run a pytest file or
+node ID from the repository root.
 
 ```sh
-export TEST_DATABASE_URL=postgresql://USER:PASSWORD@localhost/postgres
-uv run pytest
+uv run pytest tests/test_reporting.py
+uv run pytest tests/test_definitions.py::test_control_definitions
 uv run mypy src tests migrations
+```
+
+When a test needs a database, pytest starts a disposable PostgreSQL 17 container
+on a loopback port and removes it and its storage at session teardown, including
+after test failures. On Debian or Ubuntu, install Docker with
+`sudo apt install docker.io` and start it with `sudo systemctl start docker`.
+Check access with `docker info`. Offline tests need only the Python dependencies.
+
+To use an existing server, set `TEST_DATABASE_URL` to a PostgreSQL maintenance
+database with a role that has CREATEDB permission. Each database test creates a
+randomly named database, applies migrations, and drops that database afterward.
+Use the same pytest command for either setup.
+
+```sh
+TEST_DATABASE_URL=postgresql://USER:PASSWORD@localhost/postgres uv run pytest tests/test_definitions.py
+```
+
+Install Chromium before running browser tests. On Linux, add `--with-deps` to
+the install command if the system browser libraries are missing.
+
+```sh
+uv run playwright install chromium
+uv run pytest tests/test_web_report.py tests/test_web_configuration.py
 ```
 
 To verify persistence across real API and PostgreSQL process restarts, point
