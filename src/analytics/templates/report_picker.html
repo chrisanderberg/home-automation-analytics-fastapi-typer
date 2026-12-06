@@ -8,6 +8,14 @@
 <a href="/reports?{% if control_query %}{{ control_query }}&amp;{% endif %}mode=compare"
    data-report-mode="compare"{% if comparing %} aria-current="page"{% endif %}>Compare variants</a>
 </nav>
+{% if not variants_by_control %}
+<p>No controls are configured. Add a control in Configuration to run a report.</p>
+{% endif %}
+<div role="status">
+  <p id="report-no-variants"{% if control not in variants_by_control or variants %} hidden{% endif %}>
+    This control has no evaluation variants. Add an evaluation variant in Configuration to run a report.
+  </p>
+</div>
 {# JavaScript moves the control into the report form. Without it, this form reloads the variant choices. #}
 <noscript><form id="report-control-picker" action="/reports" method="get">
 {% if comparing %}<input type="hidden" name="mode" value="compare">{% endif %}
@@ -15,14 +23,14 @@
 <form id="report-picker" action="/reports" method="get">
   <div>
     <label for="control">Control</label>
-    <select id="control" name="control" form="report-control-picker" required>
+    <select id="control" name="control" form="report-control-picker" required{% if not variants_by_control %} disabled{% endif %}>
       <option value="">Select a control</option>
       {% for id in variants_by_control %}
       <option value="{{ id }}"{% if id == control %} selected{% endif %}>{{ id }}</option>
       {% endfor %}
     </select>
     <noscript>
-      <button form="report-control-picker">Select control</button>
+      <button form="report-control-picker"{% if not variants_by_control %} disabled{% endif %}>Select control</button>
       <input type="hidden" name="control" value="{{ control }}">
     </noscript>
   </div>
@@ -30,7 +38,7 @@
   {% for name, label, selected in fields %}
   <div>
     <label for="{{ name }}">{{ label }}</label>
-    <select id="{{ name }}" name="{{ name }}" required>
+    <select id="{{ name }}" name="{{ name }}" required{% if not variants %} disabled{% endif %}>
       <option value="">Select a variant</option>
       {% for id in variants %}
       <option value="{{ id }}"{% if id == selected %} selected{% endif %}>{{ id }}</option>
@@ -38,28 +46,38 @@
     </select>
   </div>
   {% endfor %}
-  <button>{{ 'Compare variants' if comparing else 'Show report' }}</button>
+  <button id="report-submit"{% if not variants %} disabled{% endif %}>{{ 'Compare variants' if comparing else 'Show report' }}</button>
 </form>
 <script>
   const reportPicker = document.getElementById('report-picker');
   const reportControl = document.getElementById('control');
   const reportVariants = new Map(Object.entries({{ variants_by_control | tojson }}));
   const variantSelectors = reportPicker.querySelectorAll('select:not(#control)');
+  const reportSubmit = document.getElementById('report-submit');
+  const noVariantsMessage = document.getElementById('report-no-variants');
+  const configurationLink = document.getElementById('report-configuration');
   const reportModeLinks = document.querySelectorAll('[data-report-mode]');
 
   reportControl.removeAttribute('form');
   reportControl.addEventListener('change', () => {
-    const variants = reportVariants.get(reportControl.value) ?? [];
+    const selectedControl = reportControl.value;
+    const variants = reportVariants.get(selectedControl) ?? [];
+    reportSubmit.disabled = variants.length === 0;
+    noVariantsMessage.hidden = !selectedControl || variants.length > 0;
+    configurationLink.href = selectedControl
+      ? '/configuration?' + new URLSearchParams({control: selectedControl})
+      : '/configuration';
     for (const selector of variantSelectors) {
       selector.options.length = 1;
       for (const variant of variants) {
         selector.add(new Option(variant, variant));
       }
       selector.value = '';
+      selector.disabled = variants.length === 0;
     }
     for (const link of reportModeLinks) {
       const params = new URLSearchParams();
-      if (reportControl.value) params.set('control', reportControl.value);
+      if (selectedControl) params.set('control', selectedControl);
       if (link.dataset.reportMode === 'compare') params.set('mode', 'compare');
       link.href = params.size ? '/reports?' + params : '/reports';
     }

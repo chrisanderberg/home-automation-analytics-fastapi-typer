@@ -28,10 +28,14 @@ def report_router(url: str) -> APIRouter:
             variants = variants_by_control.get(control, [])
             if control:
                 if control not in variants_by_control:
-                    error = 'Unknown control'
+                    error = 'Unknown control.'
+                    if variants_by_control:
+                        error += ' Select a listed control.'
                 else:
                     if any(value and value not in variants for value in selections):
-                        error = 'Unknown evaluation variant for this control'
+                        error = 'Unknown evaluation variant for this control.'
+                        if variants:
+                            error += ' Select a listed evaluation variant.'
                     elif all(selections):
                         evidence = [Evidence(*row) for row in connection.execute('''
                             SELECT model, condition, variant, acceptable_holding_ms,
