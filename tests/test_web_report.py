@@ -57,12 +57,12 @@ def test_report_picker_submits_once_and_restores_bookmark(
         if mode == 'Compare variants':
             page.get_by_role('link', name=mode).click()
         picker_url = page.url
-        control = page.get_by_label('Control', exact=True)
+        control_picker = page.get_by_label('Control', exact=True)
         selectors = [page.get_by_label(field, exact=True) for field in fields]
-        control.select_option('room')
+        control_picker.select_option('room')
         for selector in selectors:
             selector.select_option('baseline')
-        control.select_option('hall')
+        control_picker.select_option('hall')
         assert page.url == picker_url
         for selector in selectors:
             assert selector.input_value() == ''
@@ -76,12 +76,12 @@ def test_report_picker_submits_once_and_restores_bookmark(
         assert page.get_by_role('heading', name=heading, exact=True).is_visible()
 
         other_mode = 'One variant' if mode == 'Compare variants' else 'Compare variants'
-        control.select_option('room')
+        control_picker.select_option('room')
         page.get_by_role('link', name=other_mode).click()
-        assert control.input_value() == 'room'
+        assert control_picker.input_value() == 'room'
 
         page.goto(bookmark)
-        assert control.input_value() == 'hall'
+        assert control_picker.input_value() == 'hall'
         for selector, value in zip(selectors, values):
             assert selector.input_value() == value
         assert page.get_by_role('heading', name=heading, exact=True).is_visible()
@@ -106,6 +106,92 @@ def test_compare_picker_without_javascript(live_service: str) -> None:
         page.get_by_label('After', exact=True).select_option('later')
         page.get_by_role('button', name='Compare variants').click()
         assert page.get_by_role('heading', name='room / Before earlier / After later').is_visible()
+        browser.close()
+
+
+def test_reports_without_controls_links_to_configuration(live_service: str) -> None:
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        page = browser.new_page()
+        page.goto(live_service + '/reports')
+        assert page.get_by_text('No controls are configured.', exact=False).is_visible()
+        assert page.get_by_role('button', name='Show report').is_disabled()
+        page.get_by_role('link', name='Configuration', exact=True).click()
+        assert page.url == live_service + '/configuration'
+        browser.close()
+
+
+@pytest.mark.parametrize('java_script_enabled', [True, False])
+def test_reports_links_to_configuration_for_control_without_variants(
+    live_service: str, java_script_enabled: bool,
+) -> None:
+    with httpx.Client(trust_env=False, base_url=live_service) as client:
+        for control in ('room', 'hall'):
+            assert client.post('/controls', json={'id': control}).status_code == 201
+        assert client.post('/controls/hall/variants', json={'id': 'baseline'}).status_code == 201
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        page = browser.new_page(java_script_enabled=java_script_enabled)
+        reports = live_service + '/reports'
+        page.goto(reports + '?control=hall&mode=compare')
+        control_picker = page.get_by_label('Control', exact=True)
+        control_picker.select_option('room')
+        if not java_script_enabled:
+            page.get_by_role('button', name='Select control').click()
+        empty_message = page.get_by_text('This control has no evaluation variants.', exact=False)
+        assert empty_message.is_visible()
+        assert page.get_by_role('button', name='Compare variants').is_disabled()
+        page.get_by_role('link', name='Configuration', exact=True).click()
+        assert page.url == live_service + '/configuration?control=room'
+
+        page.goto(reports + '?control=room&mode=compare')
+        assert empty_message.is_visible()
+        control_picker.select_option('hall')
+        if not java_script_enabled:
+            page.get_by_role('button', name='Select control').click()
+        assert not empty_message.is_visible()
+        for field in ('Before', 'After'):
+            page.get_by_label(field, exact=True).select_option('baseline')
+        page.get_by_role('button', name='Compare variants').click()
+        assert page.get_by_role('heading', name='hall / Before baseline / After baseline').is_visible()
+        browser.close()
+
+
+@pytest.mark.parametrize(('query', 'message', 'submit', 'heading'), [
+    ('control=missing&variant=later', 'Unknown control. Select a listed control.',
+     'Show report', 'room / later'),
+    ('control=room&mode=compare&before=earlier&after=missing',
+     'Unknown evaluation variant for this control. Select a listed evaluation variant.',
+     'Compare variants', 'room / Before earlier / After later'),
+])
+def test_reports_recovers_from_stale_bookmarks(
+    live_service: str, query: str, message: str, submit: str, heading: str,
+) -> None:
+    with httpx.Client(trust_env=False, base_url=live_service) as client:
+        assert client.post('/controls', json={'id': 'room'}).status_code == 201
+        for variant in ('earlier', 'later'):
+            assert client.post('/controls/room/variants', json={'id': variant}).status_code == 201
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        page = browser.new_page()
+        bookmark = live_service + '/reports?' + query
+        response = page.goto(bookmark)
+        assert response is not None and response.status == 404
+        assert page.get_by_role('alert').inner_text() == message
+        assert not page.get_by_text('No evidence', exact=False).is_visible()
+        if submit == 'Show report':
+            page.get_by_label('Control', exact=True).select_option('room')
+            page.get_by_label('Evaluation variant', exact=True).select_option('later')
+        else:
+            assert page.get_by_label('Before', exact=True).input_value() == 'earlier'
+            page.get_by_label('After', exact=True).select_option('later')
+        assert page.url == bookmark
+        page.get_by_role('button', name=submit).click()
+        assert page.get_by_role('alert').count() == 0
+        assert page.get_by_role('heading', name=heading, exact=True).is_visible()
+        assert page.get_by_text('No evidence for later.', exact=True).is_visible()
         browser.close()
 
 
