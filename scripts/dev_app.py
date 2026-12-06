@@ -35,8 +35,8 @@ def wait_for(description: str, ready: Callable[[], bool], timeout: int) -> None:
     raise RuntimeError(f'Timed out waiting for {description}')
 
 
-def docker(*args: str, log: TextIO) -> str:
-    result = subprocess.run(['docker', *args], text=True, capture_output=True, timeout=180)
+def docker(*args: str, log: TextIO, env: dict[str, str] | None = None) -> str:
+    result = subprocess.run(['docker', *args], text=True, capture_output=True, timeout=180, env=env)
     log.write(result.stdout + result.stderr)
     log.flush()
     result.check_returncode()
@@ -102,11 +102,13 @@ def start(scenario: Scenario) -> None:
     with (output / LOG).open('w', buffering=1) as log:
         try:
             if shutil.which('docker') is None:
-                raise RuntimeError('Install Docker with its CLI and start the Docker daemon')
+                raise RuntimeError('Install Docker (on Debian/Ubuntu: sudo apt install docker.io) '
+                                   'and start its daemon')
             try:
                 docker('info', '--format', '{{.ServerVersion}}', log=log)
             except subprocess.CalledProcessError:
-                raise RuntimeError('Start Docker and ensure docker info works for your user') from None
+                raise RuntimeError('Start Docker (on Linux with systemd: sudo systemctl start docker) '
+                                   'and verify access with docker info') from None
 
             step = 'starting PostgreSQL'
             print('Starting PostgreSQL. Docker may need to pull postgres:17.', flush=True)
@@ -115,7 +117,8 @@ def start(scenario: Scenario) -> None:
             name = 'haa-dev-app-' + output.name
             docker('run', '--detach', '--name', name, '-p', '127.0.0.1::5432',
                    '-e', 'POSTGRES_USER=analytics', '-e', 'POSTGRES_DB=analytics',
-                   '-e', f'POSTGRES_PASSWORD={password}', 'postgres:17', log=log)
+                   '-e', 'POSTGRES_PASSWORD', 'postgres:17', log=log,
+                   env=dict(os.environ, POSTGRES_PASSWORD=password))
             address = docker('port', name, '5432/tcp', log=log)
             url = f'postgresql://analytics:{password}@{address}/analytics'
             env = {key: value for key, value in os.environ.items() if not key.startswith('UVICORN_')}

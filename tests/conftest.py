@@ -33,7 +33,7 @@ def test_maintenance_url() -> Iterator[str]:
             'or set TEST_DATABASE_URL to a PostgreSQL maintenance connection.',
             pytrace=False,
         )
-    if subprocess.run(['docker', 'info'], capture_output=True).returncode != 0:
+    if subprocess.run(['docker', 'info'], capture_output=True, timeout=15).returncode != 0:
         pytest.fail(
             'Docker is unavailable. Start Docker (on Linux with systemd: '
             'sudo systemctl start docker) and verify access with docker info, '
@@ -48,11 +48,11 @@ def test_maintenance_url() -> Iterator[str]:
             '--env', 'POSTGRES_PASSWORD', 'postgres:17',
         ],
         env={**os.environ, 'POSTGRES_PASSWORD': password},
-        text=True,
+        text=True, timeout=180,
     ).strip()
     try:
-        subprocess.run(['docker', 'start', container], check=True, stdout=subprocess.DEVNULL)
-        binding = subprocess.check_output(['docker', 'port', container, '5432/tcp'], text=True)
+        subprocess.run(['docker', 'start', container], check=True, stdout=subprocess.DEVNULL, timeout=30)
+        binding = subprocess.check_output(['docker', 'port', container, '5432/tcp'], text=True, timeout=15)
         port = binding.strip().rsplit(':', 1)[1]
         url = f'postgresql://postgres:{password}@127.0.0.1:{port}/postgres'
         deadline = time.monotonic() + 60
@@ -62,7 +62,7 @@ def test_maintenance_url() -> Iterator[str]:
                     break
             except psycopg.OperationalError:
                 if time.monotonic() >= deadline:
-                    subprocess.run(['docker', 'logs', container], check=False)
+                    subprocess.run(['docker', 'logs', container], check=False, timeout=15)
                     pytest.fail('Disposable PostgreSQL did not become ready within 60 seconds.', pytrace=False)
                 time.sleep(0.25)
         yield url
@@ -70,7 +70,7 @@ def test_maintenance_url() -> Iterator[str]:
         subprocess.run(
             ['docker', 'rm', '--force', '--volumes', container],
             check=True,
-            stdout=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL, timeout=30,
         )
 
 
@@ -141,10 +141,24 @@ class BrowserRecording:
 
 
 browser_recordings = pytest.StashKey[list[BrowserRecording]]()
+staged_recordings = pytest.StashKey[tuple[Path, list[str]]]()
+
+
+def save_recordings(
+    recordings: list[BrowserRecording], directory: Path, nodeid: str,
+) -> list[str]:
+    errors = []
+    for index, recording in enumerate(recordings, start=1):
+        page_directory = directory
+        if len(recordings) > 1:
+            page_directory = directory / f'page-{index}'
+            page_directory.mkdir()
+        errors.extend(recording.save(page_directory, nodeid))
+    return errors
 
 
 @pytest.fixture
-def browser_page(request: pytest.FixtureRequest) -> Iterator[Callable[..., Page]]:
+def browser_page(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[Callable[..., Page]]:
     recordings: list[BrowserRecording] = []
     request.node.stash[browser_recordings] = recordings
     with TemporaryDirectory(prefix='haa-browser-') as traces, sync_playwright() as playwright:
@@ -169,6 +183,13 @@ def browser_page(request: pytest.FixtureRequest) -> Iterator[Callable[..., Page]
         try:
             yield new_page
         finally:
+            if recordings:
+                # The teardown report arrives after the browser closes.
+                staged = tmp_path / 'browser-recordings'
+                staged.mkdir()
+                errors = save_recordings(recordings, staged, request.node.nodeid)
+                request.node.stash[staged_recordings] = (staged, errors)
+                recordings.clear()
             browser.close()
 
 
@@ -178,21 +199,24 @@ def pytest_runtest_makereport(
 ) -> Generator[None, pytest.TestReport, pytest.TestReport]:
     report = yield
     recordings = item.stash.get(browser_recordings, [])
-    if report.failed and recordings:
+    staged = item.stash.get(staged_recordings, None)
+    if report.failed and (recordings or staged):
         root = item.config.rootpath / 'browser-failures'
         name = re.sub(r'[^a-zA-Z0-9_-]+', '-', item.name)[:80]
         try:
             root.mkdir(exist_ok=True)
             directory = Path(mkdtemp(prefix=f'{name}-', dir=root))
             details = [f'Browser artifacts: {directory}']
-            for index, recording in enumerate(recordings, start=1):
-                page_directory = directory
-                if len(recordings) > 1:
-                    page_directory = directory / f'page-{index}'
-                    page_directory.mkdir()
-                details.extend(recording.save(page_directory, report.nodeid))
+            if staged:
+                staged_directory, errors = staged
+                shutil.move(str(staged_directory), directory / 'capture')
+                details = [f'Browser artifacts: {directory / "capture"}', *errors]
+            else:
+                details.extend(save_recordings(recordings, directory, report.nodeid))
         except OSError as error:
             details = [f'Browser artifact capture failed: {error}']
         report.sections.append(('Browser failure evidence', '\n'.join(details)))
         recordings.clear()
+    elif staged and report.when == 'teardown':
+        shutil.rmtree(staged[0])
     return report
