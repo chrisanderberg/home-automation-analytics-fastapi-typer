@@ -207,14 +207,14 @@ to server-rendered reports under ADR 0005.
 
 ### Browser report
 
-With the service running, open `/reports`. Select a control, then explicitly
-select an evaluation variant and choose Show report. Bookmark the resulting GET
-URL. Refresh loads current committed evidence; the page does not poll.
+With the service running, open `/` and choose **Reports**. Select a control
+and an evaluation variant, then choose **Show report**. Bookmark the resulting
+GET URL. Refresh loads current committed evidence; the page does not poll.
 The grid ranks all rankable combinations in that variant. Legends and complete
 diagnostics remain visible below it.
 
-Choose **Compare variants** on a control's report page and select explicit
-Before and After variants. For example,
+To compare, open **Compare variants**, select a control and the Before and
+After evaluation variants, then submit the comparison. For example,
 `/reports?control=room&mode=compare&before=baseline&after=candidate` is bookmarkable.
 Direction does not imply chronology. Comparison ranks use only combinations
 rankable on both sides; exclusions and warnings remain visible. Movement counts
