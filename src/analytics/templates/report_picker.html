@@ -1,0 +1,67 @@
+{% set comparing = mode == 'compare' %}
+{% set fields = [('before', 'Before', before), ('after', 'After', after)] if comparing
+    else [('variant', 'Evaluation variant', variant)] %}
+{% set control_query = 'control=' ~ (control | urlencode) if control else '' %}
+<nav aria-label="Report mode">
+<a href="/reports{% if control_query %}?{{ control_query }}{% endif %}"
+   data-report-mode="single"{% if mode == 'single' %} aria-current="page"{% endif %}>One variant</a> |
+<a href="/reports?{% if control_query %}{{ control_query }}&amp;{% endif %}mode=compare"
+   data-report-mode="compare"{% if comparing %} aria-current="page"{% endif %}>Compare variants</a>
+</nav>
+{# JavaScript moves the control into the report form. Without it, this form reloads the variant choices. #}
+<noscript><form id="report-control-picker" action="/reports" method="get">
+{% if comparing %}<input type="hidden" name="mode" value="compare">{% endif %}
+</form></noscript>
+<form id="report-picker" action="/reports" method="get">
+  <div>
+    <label for="control">Control</label>
+    <select id="control" name="control" form="report-control-picker" required>
+      <option value="">Select a control</option>
+      {% for id in variants_by_control %}
+      <option value="{{ id }}"{% if id == control %} selected{% endif %}>{{ id }}</option>
+      {% endfor %}
+    </select>
+    <noscript>
+      <button form="report-control-picker">Select control</button>
+      <input type="hidden" name="control" value="{{ control }}">
+    </noscript>
+  </div>
+  {% if comparing %}<input type="hidden" name="mode" value="compare">{% endif %}
+  {% for name, label, selected in fields %}
+  <div>
+    <label for="{{ name }}">{{ label }}</label>
+    <select id="{{ name }}" name="{{ name }}" required>
+      <option value="">Select a variant</option>
+      {% for id in variants %}
+      <option value="{{ id }}"{% if id == selected %} selected{% endif %}>{{ id }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  {% endfor %}
+  <button>{{ 'Compare variants' if comparing else 'Show report' }}</button>
+</form>
+<script>
+  const reportPicker = document.getElementById('report-picker');
+  const reportControl = document.getElementById('control');
+  const reportVariants = new Map(Object.entries({{ variants_by_control | tojson }}));
+  const variantSelectors = reportPicker.querySelectorAll('select:not(#control)');
+  const reportModeLinks = document.querySelectorAll('[data-report-mode]');
+
+  reportControl.removeAttribute('form');
+  reportControl.addEventListener('change', () => {
+    const variants = reportVariants.get(reportControl.value) ?? [];
+    for (const selector of variantSelectors) {
+      selector.options.length = 1;
+      for (const variant of variants) {
+        selector.add(new Option(variant, variant));
+      }
+      selector.value = '';
+    }
+    for (const link of reportModeLinks) {
+      const params = new URLSearchParams();
+      if (reportControl.value) params.set('control', reportControl.value);
+      if (link.dataset.reportMode === 'compare') params.set('mode', 'compare');
+      link.href = params.size ? '/reports?' + params : '/reports';
+    }
+  });
+</script>

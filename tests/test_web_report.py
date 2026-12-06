@@ -33,25 +33,79 @@ def live_service(database_url: str) -> Iterator[str]:
             assert not thread.is_alive(), 'Test HTTP server did not stop'
 
 
-def test_select_and_restore_empty_variant(live_service: str) -> None:
+@pytest.mark.parametrize(('mode', 'fields', 'submit', 'query', 'heading'), [
+    ('One variant', ('Evaluation variant',), 'Show report', 'variant=later', 'hall / later'),
+    ('Compare variants', ('Before', 'After'), 'Compare variants',
+     'mode=compare&before=earlier&after=later', 'hall / Before earlier / After later'),
+])
+def test_report_picker_submits_once_and_restores_bookmark(
+    live_service: str, mode: str, fields: tuple[str, ...], submit: str, query: str, heading: str,
+) -> None:
     with httpx.Client(trust_env=False, base_url=live_service) as client:
-        assert client.post('/controls', json={'id': 'room'}).status_code == 201
-        assert client.post('/controls/room/variants', json={'id': 'baseline'}).status_code == 201
+        for control, variants in [('room', ('baseline',)), ('hall', ('earlier', 'later'))]:
+            assert client.post('/controls', json={'id': control}).status_code == 201
+            for variant in variants:
+                assert client.post(f'/controls/{control}/variants', json={'id': variant}).status_code == 201
+
     with sync_playwright() as p:
         browser = p.chromium.launch()
         page = browser.new_page()
-        page.goto(live_service + '/reports')
-        page.get_by_label('Control', exact=True).focus()
-        page.keyboard.press('ArrowDown')
-        page.keyboard.press('Enter')
-        page.get_by_role('button', name='Select control').click()
-        page.get_by_label('Evaluation variant').select_option('baseline')
-        page.get_by_role('button', name='Show report').click()
-        bookmark = page.url
-        assert 'No evidence' in page.inner_text('main')
-        page.reload()
+        reports = live_service + '/reports'
+        page.goto(reports)
+        assert page.get_by_role('link', name='One variant').is_visible()
+        assert page.get_by_role('link', name='Compare variants').is_visible()
+        if mode == 'Compare variants':
+            page.get_by_role('link', name=mode).click()
+        picker_url = page.url
+        control = page.get_by_label('Control', exact=True)
+        selectors = [page.get_by_label(field, exact=True) for field in fields]
+        control.select_option('room')
+        for selector in selectors:
+            selector.select_option('baseline')
+        control.select_option('hall')
+        assert page.url == picker_url
+        for selector in selectors:
+            assert selector.input_value() == ''
+            assert selector.locator('option').all_text_contents() == ['Select a variant', 'earlier', 'later']
+        values = ('earlier', 'later') if len(fields) == 2 else ('later',)
+        for selector, value in zip(selectors, values):
+            selector.select_option(value)
+        page.get_by_role('button', name=submit).click()
+        bookmark = reports + '?control=hall&' + query
         assert page.url == bookmark
-        assert page.get_by_label('Evaluation variant').input_value() == 'baseline'
+        assert page.get_by_role('heading', name=heading, exact=True).is_visible()
+
+        other_mode = 'One variant' if mode == 'Compare variants' else 'Compare variants'
+        control.select_option('room')
+        page.get_by_role('link', name=other_mode).click()
+        assert control.input_value() == 'room'
+
+        page.goto(bookmark)
+        assert control.input_value() == 'hall'
+        for selector, value in zip(selectors, values):
+            assert selector.input_value() == value
+        assert page.get_by_role('heading', name=heading, exact=True).is_visible()
+        assert page.get_by_text('No evidence for later.', exact=True).is_visible()
+        browser.close()
+
+
+def test_compare_picker_without_javascript(live_service: str) -> None:
+    with httpx.Client(trust_env=False, base_url=live_service) as client:
+        assert client.post('/controls', json={'id': 'room'}).status_code == 201
+        for variant in ('earlier', 'later'):
+            assert client.post('/controls/room/variants', json={'id': variant}).status_code == 201
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        page = browser.new_page(java_script_enabled=False)
+        page.goto(live_service + '/reports')
+        page.get_by_role('link', name='Compare variants').click()
+        page.get_by_label('Control', exact=True).select_option('room')
+        page.get_by_role('button', name='Select control').click()
+        page.get_by_label('Before', exact=True).select_option('earlier')
+        page.get_by_label('After', exact=True).select_option('later')
+        page.get_by_role('button', name='Compare variants').click()
+        assert page.get_by_role('heading', name='room / Before earlier / After later').is_visible()
         browser.close()
 
 

@@ -18,16 +18,18 @@ def report_router(url: str) -> APIRouter:
         error = '' if mode in ('single', 'compare') else 'Unknown report mode'
         selections = [before, after] if mode == 'compare' else [variant]
         evidence: list[Evidence] = []
-        variants: list[str] = []
         with psycopg.connect(url) as connection:
             connection.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
-            controls = [row[0] for row in connection.execute('SELECT id FROM controls ORDER BY id')]
+            variants_by_control: dict[str, list[str]] = {
+                identifier: [] for identifier, in connection.execute('SELECT id FROM controls ORDER BY id')
+            }
+            for control_id, variant_id in connection.execute('SELECT control_id, id FROM variants ORDER BY id'):
+                variants_by_control[control_id].append(variant_id)
+            variants = variants_by_control.get(control, [])
             if control:
-                if control not in controls:
+                if control not in variants_by_control:
                     error = 'Unknown control'
                 else:
-                    variants = [row[0] for row in connection.execute(
-                        'SELECT id FROM variants WHERE control_id = %s ORDER BY id', (control,))]
                     if any(value and value not in variants for value in selections):
                         error = 'Unknown evaluation variant for this control'
                     elif all(selections):
@@ -47,7 +49,7 @@ def report_router(url: str) -> APIRouter:
             'compared': compared, 'left_colors': rank_colors(row['left_rank'] for row in common),
             'right_colors': rank_colors(row['right_rank'] for row in common),
             'empty_variants': [value for value in selections if value and not any(row.variant == value for row in evidence)],
-            'controls': controls, 'variants': variants, 'control': control,
+            'variants_by_control': variants_by_control, 'variants': variants, 'control': control,
             'variant': variant, 'error': error, 'rows': rows,
             'models': sorted({row.model for row in evidence}),
             'conditions': sorted({row.condition for row in evidence}),

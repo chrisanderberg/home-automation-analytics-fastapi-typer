@@ -7,10 +7,8 @@
 <h1>Model performance report</h1>
 <a href="/">Home</a>
 <a href="/configuration?control={{ control | urlencode }}">Configuration</a>
-<form action="/reports" method="get"><label for="control">Control</label><select id="control" name="control"><option value="">Select a control</option>{% for id in controls %}<option value="{{ id }}" {% if id == control %}selected{% endif %}>{{ id }}</option>{% endfor %}</select><button>Select control</button></form>
-{% if control and not error %}<nav><a href="/reports?control={{ control | urlencode }}">One variant</a> | <a href="/reports?control={{ control | urlencode }}&mode=compare">Compare variants</a></nav>{% endif %}
+{% include 'report_picker.html' %}
 {% if mode == 'compare' %}{% include 'comparison.html' %}{% else %}
-{% if control and not error %}<form action="/reports" method="get"><input type="hidden" name="control" value="{{ control }}"><label for="variant">Evaluation variant</label><select id="variant" name="variant" required><option value="">Select a variant</option>{% for id in variants %}<option value="{{ id }}" {% if id == variant %}selected{% endif %}>{{ id }}</option>{% endfor %}</select><button>Show report</button></form>{% endif %}
 {% if error %}<p role="alert">{{ error }}</p>{% elif variant %}
 <section><h2>{{ control }} / {{ variant }}</h2>
 {% if rows %}<div class="scroll" tabindex="0" role="region" aria-label="Ranking grid"><table><caption>Global ranks for {{ variant }}</caption><thead><tr><th scope="col">Model</th>{% for condition in conditions %}<th scope="col">{{ condition }}</th>{% endfor %}</tr></thead><tbody>
